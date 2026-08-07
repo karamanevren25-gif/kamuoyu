@@ -4,5 +4,8 @@
   ],
   "functions": {
     "api/ingest.js": { "maxDuration": 60 }
-  }
+  },
+  "rewrites": [
+    { "source": "/.well-known/assetlinks.json", "destination": "/assetlinks-android.json" }
+  ]
 }

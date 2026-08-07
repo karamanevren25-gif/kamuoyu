@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.reyymedia.reyy",
+        "sha256_cert_fingerprints": ["DB:2A:2D:98:A2:5C:DF:47:FE:B4:1C:D9:29:4E:EC:68:F5:0A:23:43:F1:DB:5E:EA:19:67:AA:E7:2D:7A:5A:7B"]
+      }
+    }]

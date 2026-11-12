@@ -185,6 +185,10 @@ const CAT_COLOR = {
   "DİĞER": "#8893A8",        // nötr gri-mavi
 };
 const catColor = (c) => CAT_COLOR[c] || CAT_COLOR["DİĞER"];
+// Kaynak linkinden yayıncı adını (domain) çıkar — Google Play'in "orijinal kaynak" şartı için
+function sourceDomain(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return "kaynak"; }
+}
 const DIR = {
   right: { label: "DESTEKLE", color: "#4CAF7D", sign: "✓" },
   left: { label: "KARŞIYIM", color: "#E05A5A", sign: "✗" },
@@ -383,6 +387,11 @@ function SwipeDeck({ topics, loading, error, onRetry }) {
       {error && onRetry && (
         <button style={{ ...S.resetBtn, width: "auto", padding: "11px 28px" }} onClick={onRetry}>Yenile</button>
       )}
+      <div style={S.footerLinks}>
+        <a href="/hakkinda.html" target="_blank" rel="noreferrer" style={S.footerLink}>Hakkında</a>
+        <span style={{ opacity: 0.3 }}>·</span>
+        <a href="/gizlilik.html" target="_blank" rel="noreferrer" style={S.footerLink}>Gizlilik</a>
+      </div>
     </div>
   );
 
@@ -479,7 +488,7 @@ function SwipeDeck({ topics, loading, error, onRetry }) {
             <div style={S.voteTotal}>{counts ? `${total} kişi oyladı` : "Sonuç şu an gösterilemiyor"}</div>
             {topic.source && (
               <a href={topic.source} target="_blank" rel="noreferrer" style={{ ...S.sourceLink, display: "block", textAlign: "center", marginTop: 12, marginBottom: 0 }}>
-                📰 Kaynak haberi gör ↗
+                📰 Kaynak: {sourceDomain(topic.source)} ↗
               </a>
             )}
             <div style={S.voteActions}>
@@ -493,6 +502,11 @@ function SwipeDeck({ topics, loading, error, onRetry }) {
           <div style={S.bar}><div style={{ ...S.fill, width: `${((idx + 1) / deck.length) * 100}%` }} /></div>
           <div style={S.counter}>{idx + 1} / {deck.length} konu</div>
           {histBtn}
+          <div style={S.footerLinks}>
+            <a href="/hakkinda.html" target="_blank" rel="noreferrer" style={S.footerLink}>Hakkında</a>
+            <span style={{ opacity: 0.3 }}>·</span>
+            <a href="/gizlilik.html" target="_blank" rel="noreferrer" style={S.footerLink}>Gizlilik</a>
+          </div>
         </div>
       </div>
     );
@@ -550,7 +564,7 @@ function SwipeDeck({ topics, loading, error, onRetry }) {
                 onMouseDown={e => e.stopPropagation()}
                 onTouchStart={e => e.stopPropagation()}
                 onClick={e => e.stopPropagation()}>
-                📰 Kaynak haberi gör ↗
+                📰 Kaynak: {sourceDomain(topic.source)} ↗
               </a>
             )}
             <div style={S.hints}>
@@ -577,6 +591,11 @@ function SwipeDeck({ topics, loading, error, onRetry }) {
         <div style={S.bar}><div style={{ ...S.fill, width: `${(idx / deck.length) * 100}%` }} /></div>
         <div style={S.counter}>{idx + 1} / {deck.length} konu</div>
           {histBtn}
+        <div style={S.footerLinks}>
+          <a href="/hakkinda.html" target="_blank" rel="noreferrer" style={S.footerLink}>Hakkında</a>
+          <span style={{ opacity: 0.3 }}>·</span>
+          <a href="/gizlilik.html" target="_blank" rel="noreferrer" style={S.footerLink}>Gizlilik</a>
+        </div>
       </div>
     </div>
   );

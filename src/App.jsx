@@ -14,23 +14,48 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [isAdminRoute, setIsAdminRoute] = useState(typeof window !== "undefined" && window.location.hash === "#admin");
-  const [showSplash, setShowSplash] = useState(true);
+  // Açılış animasyonu: ilk ziyarette tam (2,6 sn); sonraki açılışlarda sadece veri gelene kadar (en az 0,7 sn)
+  const [firstVisit] = useState(() => {
+    try { return !localStorage.getItem("reyy_seen"); } catch (e) { return false; }
+  });
+  const [minSplashDone, setMinSplashDone] = useState(false);
+  const [maxSplashDone, setMaxSplashDone] = useState(false);
+  const showSplash = !maxSplashDone && (!minSplashDone || loading);
+  // Paylaşılan konu linki: reyyapp.com/k/<id> → /?k=<id>
+  const [focusId] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get("k"); } catch (e) { return null; }
+  });
 
   useEffect(() => {
-    const t = setTimeout(() => setShowSplash(false), 2600);
-    return () => clearTimeout(t);
+    try { localStorage.setItem("reyy_seen", "1"); } catch (e) {}
+    const a = setTimeout(() => setMinSplashDone(true), firstVisit ? 2600 : 700);
+    const b = setTimeout(() => setMaxSplashDone(true), 2600);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, []);
+
+  // Paylaşım parametresini adres çubuğundan temizle (yenilemede tekrar başa almasın)
+  useEffect(() => {
+    if (focusId && window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    }
   }, []);
 
   useEffect(() => {
-    const onHash = () => setIsAdminRoute(window.location.hash === "#admin");
+    const onHash = () => {
+      const admin = window.location.hash === "#admin";
+      setIsAdminRoute(admin);
+      if (admin) reload({ all: true }); // ziyaretçi verisi sadece yayındakileri içerir
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  async function reload() {
+  async function reload(opts = {}) {
     setLoading(true);
     try {
-      const all = await dbGet(null);
+      // Genel ziyaretçi sadece yayındakileri çeker; yönetici panelinde hepsi gerekir
+      const wantAll = opts.all !== undefined ? opts.all : isAdminRoute;
+      const all = await dbGet(wantAll ? null : "live");
       setAllTopics(all);
       setConn("ok");
     } catch (e) {
@@ -66,8 +91,8 @@ export default function App() {
     return (
       <div style={S.root}>
         <style>{FONTS}</style>
-        {showSplash && <Splash />}
-        <SwipeDeck topics={liveTopics} loading={loading} error={conn === "error"} onRetry={reload} />
+        {showSplash && <Splash quick={!firstVisit} />}
+        <SwipeDeck topics={liveTopics} loading={loading} error={conn === "error"} onRetry={reload} focusId={focusId} />
       </div>
     );
   }
@@ -76,7 +101,7 @@ export default function App() {
   return (
     <div style={S.root}>
       <style>{FONTS}</style>
-      {showSplash && <Splash />}
+      {showSplash && <Splash quick={!firstVisit} />}
       <div style={S.switcher}>
         <button style={{ ...S.switchBtn, ...(mode === "admin" ? S.switchBtnActive : {}) }} onClick={() => setMode("admin")}>🛠 Yönetici</button>
         <button style={{ ...S.switchBtn, ...(mode === "user" ? S.switchBtnActive : {}) }} onClick={() => setMode("user")}>📱 Önizleme</button>

@@ -8,6 +8,11 @@ const AUTH = `${SUPABASE_URL}/auth/v1`;
 // Yoksa genel (publishable) anahtar kullanılır — sadece yayındakiler okunabilir.
 let currentToken = null;
 
+// /api/generate gibi kendi sunucu fonksiyonlarımıza yönetici kimliğini iletmek için
+export function getToken() {
+  return currentToken;
+}
+
 export function authHeaders() {
   return {
     apikey: SUPABASE_KEY,
@@ -17,6 +22,14 @@ export function authHeaders() {
 }
 
 /* ── Giriş / Oturum işlemleri ── */
+// Erişim anahtarı ~1 saatte dolar; dolmadan önce sessizce yenile.
+let refreshTimer = null;
+function scheduleRefresh(expiresIn) {
+  clearTimeout(refreshTimer);
+  const sec = Number(expiresIn) || 3600;
+  refreshTimer = setTimeout(() => { restoreSession(); }, Math.max(sec - 120, 30) * 1000);
+}
+
 export async function signIn(email, password) {
   const res = await fetch(`${AUTH}/token?grant_type=password`, {
     method: "POST",
@@ -26,6 +39,7 @@ export async function signIn(email, password) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error_description || data.msg || "Giriş başarısız");
   currentToken = data.access_token;
+  scheduleRefresh(data.expires_in);
   try { localStorage.setItem("kamuoyu_refresh", data.refresh_token); } catch (e) {}
   return data.user;
 }
@@ -41,18 +55,25 @@ export async function restoreSession() {
       body: JSON.stringify({ refresh_token: refresh }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error("oturum süresi dolmuş");
+    if (!res.ok) {
+      // Sunucu reddetti: oturum gerçekten bitmiş
+      try { localStorage.removeItem("kamuoyu_refresh"); } catch (e2) {}
+      return null;
+    }
     currentToken = data.access_token;
+    scheduleRefresh(data.expires_in);
     try { localStorage.setItem("kamuoyu_refresh", data.refresh_token); } catch (e) {}
     return data.user;
   } catch (e) {
-    try { localStorage.removeItem("kamuoyu_refresh"); } catch (e2) {}
+    // Ağ hatası: oturumu silme, kısa süre sonra tekrar dene
+    if (currentToken) scheduleRefresh(150);
     return null;
   }
 }
 
 export function signOut() {
   currentToken = null;
+  clearTimeout(refreshTimer);
   try { localStorage.removeItem("kamuoyu_refresh"); } catch (e) {}
 }
 
@@ -64,15 +85,17 @@ const fromRow = (r) => ({
   summary: r.summary,
   status: r.status,
   source: r.source_url || "",
+  sourceName: r.source_name || "",
   for: { text: r.for_text || "" },
   against: { text: r.against_text || "" },
   expert: { author: r.expert_role || "Uzman Değerlendirmesi", text: r.expert_text || "" },
 });
 
-export async function dbGet(status) {
+// Genel ziyaretçi yalnızca yayındakileri ister; liste büyüdükçe yavaşlamasın diye sınırlı.
+export async function dbGet(status, limit = 300) {
   const url = status
-    ? `${REST}/topics?status=eq.${status}&select=*&order=created_at.desc`
-    : `${REST}/topics?select=*&order=created_at.desc`;
+    ? `${REST}/topics?status=eq.${status}&select=*&order=created_at.desc&limit=${limit}`
+    : `${REST}/topics?select=*&order=created_at.desc&limit=${limit}`;
   const res = await fetch(url, { headers: authHeaders() });
   if (!res.ok) throw new Error(`GET ${res.status}`);
   return (await res.json()).map(fromRow);
@@ -97,6 +120,27 @@ export async function dbInsert(topic) {
   });
   if (!res.ok) throw new Error(`INSERT ${res.status}`);
   return fromRow((await res.json())[0]);
+}
+
+// Mevcut bir konunun metinlerini güncelle (kuyruktaki AI taslaklarını düzenlemek için)
+export async function dbUpdate(id, topic) {
+  const body = {
+    category: topic.category,
+    title: topic.title,
+    summary: topic.summary,
+    for_text: topic.for.text,
+    against_text: topic.against.text,
+    expert_role: topic.expert.author,
+    expert_text: topic.expert.text,
+    source_url: topic.source ? topic.source.trim() : null,
+  };
+  if (topic.status) body.status = topic.status;
+  const res = await fetch(`${REST}/topics?id=eq.${id}`, {
+    method: "PATCH",
+    headers: { ...authHeaders(), Prefer: "return=minimal" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`UPDATE ${res.status}`);
 }
 
 export async function dbUpdateStatus(id, status) {
@@ -135,7 +179,13 @@ export async function castVote(topicId, voterId, direction) {
     headers: authHeaders(),
     body: JSON.stringify({ p_topic_id: topicId, p_voter_id: voterId, p_direction: direction }),
   });
-  if (!res.ok) throw new Error(`VOTE ${res.status}`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    const err = new Error(`VOTE ${res.status}`);
+    // Veritabanındaki hız sınırı (supabase/migrations) devreye girdiyse
+    if (text.includes("rate_limited")) err.code = "rate_limited";
+    throw err;
+  }
   const rows = await res.json();
   const r = Array.isArray(rows) ? rows[0] : rows;
   return {

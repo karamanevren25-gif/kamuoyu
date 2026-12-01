@@ -74,6 +74,10 @@ export const S = {
   shareBtn: { flexShrink: 0, padding: "13px 18px", background: "transparent", color: "#9FD0E8", border: "1px solid rgba(110,181,216,0.35)", borderRadius: 11, fontSize: 14, fontWeight: 700, cursor: "pointer", letterSpacing: "0.03em", fontFamily: "inherit" },
   continueBtnFlex: { flex: 1, padding: "13px", background: "linear-gradient(135deg, #1E3A5F, #2563EB)", color: "#F0EDE8", border: "none", borderRadius: 11, fontSize: 14, fontWeight: 700, cursor: "pointer", letterSpacing: "0.05em", fontFamily: "inherit" },
   shareMsg: { textAlign: "center", fontSize: 12, color: "#4CAF7D", marginTop: 10, fontWeight: 600 },
+  disclaimer: { fontSize: 10.5, color: "#5B6577", textAlign: "center", marginTop: 6, lineHeight: 1.5 },
+  voteBtnRow: { display: "flex", gap: 8, width: "100%", marginTop: 10 },
+  voteBtn: { flex: 1, border: "1px solid", borderRadius: 12, padding: "10px 4px", fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 4, whiteSpace: "nowrap" },
+  notice: { position: "fixed", left: "50%", bottom: 90, transform: "translateX(-50%)", background: "#1F2937", color: "#F9FAFB", border: "1px solid rgba(224,168,90,0.45)", borderRadius: 12, padding: "10px 16px", fontSize: 13, zIndex: 60, maxWidth: "calc(100% - 32px)", textAlign: "center", boxShadow: "0 10px 30px rgba(0,0,0,0.4)" },
 
   adminRoot: { width: "100%", maxWidth: 480, padding: "8px 18px 40px", boxSizing: "border-box" },
   connBar: { fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", padding: "8px 14px", border: "1px solid", borderRadius: 10, marginBottom: 14, textAlign: "center" },
@@ -103,6 +107,12 @@ export const S = {
   approvedCat: { display: "inline-block", fontSize: 9, fontWeight: 800, letterSpacing: "0.08em", marginBottom: 4, padding: "2px 8px", borderRadius: 20 },
   approvedTitle: { fontSize: 12.5, color: "#D1D5DB", lineHeight: 1.4, marginBottom: 6 },
   removeBtn: { background: "transparent", border: "1px solid rgba(224,90,90,0.3)", color: "#E05A5A", fontSize: 11, padding: "5px 10px", borderRadius: 8, cursor: "pointer", flexShrink: 0 },
+  smallBtn: { background: "transparent", border: "1px solid rgba(255,255,255,0.15)", color: "#C2CAD6", fontSize: 11, padding: "5px 10px", borderRadius: 8, cursor: "pointer", flexShrink: 0 },
+  adminSource: { display: "inline-block", fontSize: 11.5, color: "#6EB5D8", textDecoration: "none", margin: "2px 0 8px" },
+  queueDetails: { margin: "4px 0 6px" },
+  queueSummary: { fontSize: 11.5, color: "#9CA3AF", cursor: "pointer" },
+  queueText: { fontSize: 12.5, color: "#C2CAD6", lineHeight: 1.5, margin: "6px 0" },
+  charCount: { fontSize: 10.5, color: "#5B6577", textAlign: "right", marginTop: -4, marginBottom: 8 },
 
   splash: { position: "fixed", inset: 0, background: "#07111F", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 9999, animation: "reyFadeOut 2.6s ease forwards", pointerEvents: "none" },
   splashStack: { position: "relative", width: 132, height: 168, marginBottom: 30 },

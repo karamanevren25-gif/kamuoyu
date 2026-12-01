@@ -4,13 +4,13 @@ import { CATEGORIES, catColor, sourceDomain, DIR, THRESHOLD } from "../lib/const
 import { S } from "../styles.js";
 
 /* ════════ SWIPE DECK ════════ */
-export default function SwipeDeck({ topics, loading, error, onRetry }) {
+export default function SwipeDeck({ topics, loading, error, onRetry, focusId }) {
   const [idx, setIdx] = useState(0);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const [swipeDir, setSwipeDir] = useState(null);
   const [history, setHistory] = useState([]);
-  const [done, setDone] = useState(false);
+  const [notice, setNotice] = useState(null); // kısa uyarı (ör. hız sınırı)
   const [expertOpen, setExpertOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(null);
   const [voted, setVoted] = useState(null); // { dir, counts } — oy sonrası sonuç ekranı
@@ -38,12 +38,15 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
   }, []);
 
   // Filtreye göre gösterilecek konular (daha önce oylananlar hariç)
-  const deck = (filter.length ? topics.filter(t => filter.includes(t.category)) : topics).filter(t => !votedIds.has(t.id));
+  const baseDeck = (filter.length ? topics.filter(t => filter.includes(t.category)) : topics).filter(t => !votedIds.has(t.id));
+  // Paylaşılan linkle gelindiyse (reyyapp.com/k/<id>) o konu en başta gösterilir
+  const focusIdx = focusId ? baseDeck.findIndex(t => String(t.id) === String(focusId)) : -1;
+  const deck = focusIdx > 0 ? [baseDeck[focusIdx], ...baseDeck.filter((_, i) => i !== focusIdx)] : baseDeck;
   // Filtre çubuğunda gösterilecek mevcut kategoriler (yayındaki konulardan, sabit sıra)
   const availableCats = CATEGORIES.filter(c => topics.some(t => t.category === c));
   const toggleCat = (c) => setFilter(f => (f.includes(c) ? f.filter(x => x !== c) : [...f, c]));
 
-  useEffect(() => { setIdx(0); setHistory([]); setDone(false); setVoted(null); }, [topics, filter.join(",")]);
+  useEffect(() => { setIdx(0); setVoted(null); }, [topics, filter.join(",")]);
 
   const topic = deck[idx];
   const getDir = (x, y) => {
@@ -67,23 +70,47 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
       .then((counts) => {
         setTimeout(() => { flying.current = false; setVoted({ dir, counts }); setDrag({ x: 0, y: 0 }); setSwipeDir(null); }, 380);
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err && err.code === "rate_limited") {
+          // Oy kaydedilmedi: kartı geri getir ve kullanıcıyı uyar
+          setTimeout(() => { flying.current = false; setDrag({ x: 0, y: 0 }); setSwipeDir(null); }, 380);
+          showNotice("Çok hızlı oy veriyorsun. Biraz bekleyip tekrar dene.");
+          return;
+        }
         setTimeout(() => { flying.current = false; setVoted({ dir, counts: null }); setDrag({ x: 0, y: 0 }); setSwipeDir(null); }, 380);
       });
   };
+  const showNotice = (msg) => { setNotice(msg); setTimeout(() => setNotice(null), 3500); };
   const proceed = () => {
     setHistory(h => [...h, { title: topic.title, dir: voted.dir }]);
     setVoted(null);
     // Bu konuyu kalıcı olarak "oylandı" işaretle — desteden düşer, tekrar gösterilmez
     const newLen = deck.length - 1; // bu konu çıkınca kalan sayı
     setVotedIds(s => { const n = new Set(s); n.add(topic.id); return n; });
-    if (newLen <= 0) { setDone(true); return; }
+    if (newLen <= 0) return; // deste boşalınca özet ekranı otomatik gösterilir
     // Konu desteden çıktığı için sıradaki konu aynı indekse kayar; sadece taşmayı önle
     if (idx >= newLen) setIdx(0);
   };
 
+  // Klavye: ← karşıyım, → destekle, ↓ fikrim yok; oy sonrası Enter/Boşluk ile devam
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (showHistory || showHint || !topic) return;
+      if (voted) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); proceed(); }
+        return;
+      }
+      if (flying.current) return;
+      const dir = { ArrowRight: "right", ArrowLeft: "left", ArrowDown: "down" }[e.key];
+      if (dir) { e.preventDefault(); commit(dir); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   async function shareTopic() {
-    const url = "https://reyyapp.com";
+    const url = `https://reyyapp.com/k/${topic.id}`;
     const counts = voted && voted.counts;
     let text;
     if (counts) {
@@ -127,7 +154,19 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
     </div>
   ) : null;
 
-  if (loading) return <div style={S.loading}>Konular yükleniyor…</div>;
+  if (loading && !topics.length) return <div style={S.loading}>Konular yükleniyor…</div>;
+
+  const sourceLabel = (t) => t.sourceName || sourceDomain(t.source);
+  const votedThisSession = history.length;
+  const progressBlock = (
+    <>
+      <div style={S.bar}><div style={{ ...S.fill, width: `${(votedThisSession / Math.max(votedThisSession + deck.length, 1)) * 100}%` }} /></div>
+      <div style={S.counter}>
+        {votedThisSession > 0 ? `${votedThisSession} oy verdin · ` : ""}{deck.length} konu kaldı
+      </div>
+    </>
+  );
+  const noticeEl = notice ? <div style={S.notice} role="status">{notice}</div> : null;
 
   /* ── OY GEÇMİŞİM ── */
   const openHistory = () => {
@@ -201,6 +240,32 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
   if (!deck.length) {
     const filteredAll = filter.length ? topics.filter(t => filter.includes(t.category)) : topics;
     const allVoted = filteredAll.length > 0 && filteredAll.every(t => votedIds.has(t.id));
+    if (allVoted && history.length > 0) {
+      const c = { right: 0, left: 0, down: 0 };
+      history.forEach(h => c[h.dir]++);
+      return (
+        <div style={S.resultWrap}>
+          <div style={S.resultEmoji}>📊</div>
+          <h2 style={S.resultHeading}>Oylamalar Tamamlandı</h2>
+          {["right", "left", "down"].map(d => (
+            <div key={d} style={S.resultRow}>
+              <span style={{ color: DIR[d].color }}>{DIR[d].sign} {DIR[d].label}</span>
+              <strong style={{ color: "#F9FAFB", fontSize: 18 }}>{c[d]}</strong>
+            </div>
+          ))}
+          <p style={{ color: "#6B7280", fontSize: 12.5, textAlign: "center", lineHeight: 1.6, marginTop: 18 }}>
+            Yeni konular eklendikçe burada olacak. 👋
+          </p>
+          {filter.length > 0 && <button style={S.histLink} onClick={() => setFilter([])}>Diğer kategorilere bak</button>}
+          {histBtn}
+          <div style={S.footerLinks}>
+            <a href="/hakkinda.html" target="_blank" rel="noreferrer" style={S.footerLink}>Hakkında</a>
+            <span style={{ opacity: 0.3 }}>·</span>
+            <a href="/gizlilik.html" target="_blank" rel="noreferrer" style={S.footerLink}>Gizlilik</a>
+          </div>
+        </div>
+      );
+    }
     return (
       <div style={S.deckRoot}>
         {filterBar}
@@ -217,32 +282,6 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
             <span style={{ opacity: 0.3 }}>·</span>
             <a href="/gizlilik.html" target="_blank" rel="noreferrer" style={S.footerLink}>Gizlilik</a>
           </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (done) {
-    const c = { right: 0, left: 0, down: 0 };
-    history.forEach(h => c[h.dir]++);
-    return (
-      <div style={S.resultWrap}>
-        <div style={S.resultEmoji}>📊</div>
-        <h2 style={S.resultHeading}>Oylamalar Tamamlandı</h2>
-        {["right", "left", "down"].map(d => (
-          <div key={d} style={S.resultRow}>
-            <span style={{ color: DIR[d].color }}>{DIR[d].sign} {DIR[d].label}</span>
-            <strong style={{ color: "#F9FAFB", fontSize: 18 }}>{c[d]}</strong>
-          </div>
-        ))}
-        <p style={{ color: "#6B7280", fontSize: 12.5, textAlign: "center", lineHeight: 1.6, marginTop: 18 }}>
-          Yeni konular eklendikçe burada olacak. 👋
-        </p>
-        {histBtn}
-        <div style={S.footerLinks}>
-          <a href="/hakkinda.html" target="_blank" rel="noreferrer" style={S.footerLink}>Hakkında</a>
-          <span style={{ opacity: 0.3 }}>·</span>
-          <a href="/gizlilik.html" target="_blank" rel="noreferrer" style={S.footerLink}>Gizlilik</a>
         </div>
       </div>
     );
@@ -288,21 +327,21 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
               );
             })}
             <div style={S.voteTotal}>{counts ? `${total} kişi oyladı` : "Sonuç şu an gösterilemiyor"}</div>
+            {counts && <div style={S.disclaimer}>Sonuçlar Reyy kullanıcılarının oylarıdır; temsili bir kamuoyu araştırması değildir.</div>}
             {topic.source && (
               <a href={topic.source} target="_blank" rel="noreferrer" style={{ ...S.sourceLink, display: "block", textAlign: "center", marginTop: 12, marginBottom: 0 }}>
-                📰 Kaynak: {sourceDomain(topic.source)} ↗
+                📰 Kaynak: {sourceLabel(topic)} ↗
               </a>
             )}
             <div style={S.voteActions}>
               <button style={S.shareBtn} onClick={shareTopic}>↗ Paylaş</button>
-              <button style={S.continueBtnFlex} onClick={proceed}>Devam →</button>
+              <button style={S.continueBtnFlex} onClick={proceed} autoFocus>Devam →</button>
             </div>
             {shareMsg && <div style={S.shareMsg}>{shareMsg}</div>}
           </div>
         </div>
         <div style={S.footer}>
-          <div style={S.bar}><div style={{ ...S.fill, width: `${((idx + 1) / deck.length) * 100}%` }} /></div>
-          <div style={S.counter}>{idx + 1} / {deck.length} konu</div>
+          {progressBlock}
           {histBtn}
           <div style={S.footerLinks}>
             <a href="/hakkinda.html" target="_blank" rel="noreferrer" style={S.footerLink}>Hakkında</a>
@@ -321,7 +360,7 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
   return (
     <div style={S.deckRoot}
       onMouseMove={e => onMove(e.clientX, e.clientY)} onMouseUp={onEnd} onMouseLeave={onEnd}
-      onTouchMove={e => { e.preventDefault(); onMove(e.touches[0].clientX, e.touches[0].clientY); }} onTouchEnd={onEnd}>
+      onTouchMove={e => onMove(e.touches[0].clientX, e.touches[0].clientY)} onTouchEnd={onEnd} onTouchCancel={onEnd}>
       {activeColor && <div style={{ ...S.glow, background: `radial-gradient(ellipse at ${swipeDir === "right" ? "80%" : swipeDir === "left" ? "20%" : "50%"} 50%, ${activeColor}22 0%, transparent 65%)` }} />}
       {showHint && (
         <div style={S.hintOverlay}>
@@ -330,7 +369,7 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
             <div style={{ ...S.hintRow, color: DIR.right.color }}>Sağa kaydır → <strong>Destekle</strong></div>
             <div style={{ ...S.hintRow, color: DIR.left.color }}>Sola kaydır → <strong>Karşıyım</strong></div>
             <div style={{ ...S.hintRow, color: "#9CA3AF" }}>Aşağı kaydır → <strong>Fikrim yok</strong></div>
-            <p style={S.hintNote}>Kartın altındaki kutularda iki tarafın gerekçesini bulabilirsin.</p>
+            <p style={S.hintNote}>Kaydırmak yerine alttaki düğmeleri (veya klavyede ← ↓ → tuşlarını) da kullanabilirsin. Kartın altındaki kutularda iki tarafın gerekçesini bulabilirsin.</p>
             <button style={S.hintBtn} onClick={dismissHint}>Anladım, başla →</button>
           </div>
         </div>
@@ -353,6 +392,7 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
             boxShadow: activeColor ? `0 24px 72px ${activeColor}55` : "0 20px 60px rgba(0,0,0,0.55)",
             borderColor: activeColor ? `${activeColor}50` : "rgba(255,255,255,0.07)",
             cursor: dragging ? "grabbing" : "grab",
+            touchAction: "none", // kaydırırken sayfa kaymasın
           }}
             onMouseDown={e => onStart(e.clientX, e.clientY)} onTouchStart={e => onStart(e.touches[0].clientX, e.touches[0].clientY)}>
             {swipeDir === "right" && dOpacity > 0.1 && <div style={{ ...S.badge, color: DIR.right.color, borderColor: DIR.right.color, left: 18, top: 18, opacity: dOpacity }}>✓ DESTEKLE</div>}
@@ -366,7 +406,7 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
                 onMouseDown={e => e.stopPropagation()}
                 onTouchStart={e => e.stopPropagation()}
                 onClick={e => e.stopPropagation()}>
-                📰 Kaynak: {sourceDomain(topic.source)} ↗
+                📰 Kaynak: {sourceLabel(topic)} ↗
               </a>
             )}
             <div style={S.hints}>
@@ -387,12 +427,22 @@ export default function SwipeDeck({ topics, loading, error, onRetry }) {
               <p style={S.viewText}>{topic.for.text}</p>
             </div>
           </div>
+
+          {/* Kaydıramayanlar (masaüstü, erişilebilirlik) için oy düğmeleri */}
+          <div style={S.voteBtnRow}>
+            {[["left", "Karşıyım"], ["down", "Fikrim yok"], ["right", "Destekle"]].map(([d, label]) => (
+              <button key={d} aria-label={label} onClick={() => !flying.current && commit(d)}
+                style={{ ...S.voteBtn, color: DIR[d].color, borderColor: DIR[d].color + "55", background: DIR[d].color + "14" }}>
+                <span style={{ fontSize: 16 }}>{DIR[d].sign}</span> {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
+      {noticeEl}
       <div style={S.footer}>
-        <div style={S.bar}><div style={{ ...S.fill, width: `${(idx / deck.length) * 100}%` }} /></div>
-        <div style={S.counter}>{idx + 1} / {deck.length} konu</div>
-          {histBtn}
+        {progressBlock}
+        {histBtn}
         <div style={S.footerLinks}>
           <a href="/hakkinda.html" target="_blank" rel="noreferrer" style={S.footerLink}>Hakkında</a>
           <span style={{ opacity: 0.3 }}>·</span>

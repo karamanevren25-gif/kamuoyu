@@ -1,7 +1,15 @@
 import { S } from "../styles.js";
 
 /* ════════ AÇILIŞ ANİMASYONU ════════ */
-export default function Splash() {
+// quick: tekrar açılışlarda kısa sürüm (sadece logo, hızlı kaybolur)
+export default function Splash({ quick = false }) {
+  if (quick) {
+    return (
+      <div style={{ ...S.splash, animation: "reyFadeOut 0.8s ease forwards" }}>
+        <div style={{ ...S.splashWord, animation: "none" }}>Reyy</div>
+      </div>
+    );
+  }
   const cards = [
     { rot: -9, dx: -14, dy: 6, delay: 0.0, z: 1, faded: 0.5 },
     { rot: 7, dx: 12, dy: 3, delay: 0.24, z: 2, faded: 0.7 },

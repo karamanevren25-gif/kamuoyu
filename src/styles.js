@@ -1,0 +1,137 @@
+/* ════════ STYLES ════════ */
+export const S = {
+  root: { minHeight: "100vh", background: "#07111F", display: "flex", flexDirection: "column", alignItems: "center", fontFamily: "'Inter', system-ui, sans-serif", color: "#F0EDE8", overflow: "hidden", position: "relative", paddingTop: "env(safe-area-inset-top, 0px)" },
+  loading: { padding: 60, color: "#4B5563", fontSize: 13 },
+  emptyState: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, padding: 40, marginTop: 40 },
+  switcher: { display: "flex", gap: 6, padding: "14px 0 4px", zIndex: 20 },
+  switchBtn: { background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)", color: "#6B7280", fontSize: 12, fontWeight: 700, padding: "7px 14px", borderRadius: 20, cursor: "pointer", letterSpacing: "0.03em" },
+  switchBtnActive: { background: "rgba(37,99,235,0.18)", borderColor: "#2563EB80", color: "#8DBBF5" },
+
+  deckRoot: { display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, userSelect: "none", position: "relative" },
+  filterBar: { display: "flex", gap: 6, overflowX: "auto", padding: "10px 14px", width: "100%", maxWidth: 500, boxSizing: "border-box", zIndex: 10, scrollbarWidth: "none", flexShrink: 0 },
+  chip: { flexShrink: 0, fontSize: 12, padding: "8px 14px", borderRadius: 20, border: "1px solid", cursor: "pointer", whiteSpace: "nowrap", letterSpacing: "0.04em", fontFamily: "inherit" },
+  chipAllActive: { background: "rgba(37,99,235,0.9)", color: "#fff", borderColor: "#2563EB", fontWeight: 800 },
+  chipInactive: { background: "rgba(255,255,255,0.04)", color: "#9CA3AF", borderColor: "rgba(255,255,255,0.12)", fontWeight: 700 },
+  glow: { position: "fixed", inset: 0, pointerEvents: "none", transition: "background 0.15s", zIndex: 0 },
+  expertBar: { width: "100%", maxWidth: 500, padding: "11px 20px", background: "rgba(74,127,165,0.1)", borderBottom: "1px solid rgba(74,127,165,0.18)", cursor: "pointer", zIndex: 10, flexShrink: 0, boxSizing: "border-box" },
+  expertLabel: { display: "flex", alignItems: "center", gap: 6, fontSize: 11, letterSpacing: "0.09em", color: "#6EB5D8", fontWeight: 700 },
+  expertIcon: { fontSize: 14 },
+  expertAuthor: { color: "#8DCCE8", fontWeight: 400 },
+  expertBody: { fontSize: 13.5, color: "#9CC8E0", marginTop: 10, lineHeight: 1.65, paddingBottom: 4 },
+  arena: { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", width: "100%", padding: "16px 0", position: "relative", zIndex: 1 },
+  cardGroup: { display: "flex", flexDirection: "column", alignItems: "center", width: 300 },
+  viewsRow: { display: "flex", gap: 8, width: "100%", marginTop: 12 },
+  viewBox: { flex: 1, background: "#0D1520", border: "1px solid", borderRadius: 14, padding: "12px 12px 14px" },
+  viewTag: { fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", marginBottom: 8 },
+  viewText: { fontSize: 13.5, color: "#CBD5E1", lineHeight: 1.55, margin: 0 },
+  card: { width: 300, minHeight: 300, background: "linear-gradient(160deg, #111827 0%, #0D1520 100%)", border: "1px solid", borderRadius: 22, padding: "26px 22px 20px", position: "relative", zIndex: 2, flexShrink: 0, touchAction: "none", boxSizing: "border-box" },
+  badge: { position: "absolute", border: "2px solid", borderRadius: 8, padding: "4px 11px", fontSize: 12, fontWeight: 800, letterSpacing: "0.06em", pointerEvents: "none" },
+  categoryTag: { display: "inline-block", fontSize: 10, letterSpacing: "0.12em", fontWeight: 800, marginBottom: 14, padding: "4px 10px", borderRadius: 20 },
+  cardTitle: { fontSize: 19, fontWeight: 700, lineHeight: 1.38, color: "#F9FAFB", margin: "0 0 14px" },
+  cardBody: { fontSize: 14, lineHeight: 1.7, color: "#A7B1C2", margin: "0 0 24px" },
+  hints: { display: "flex", justifyContent: "space-between", fontSize: 11.5, opacity: 0.85, letterSpacing: "0.03em" },
+  sourceLink: { display: "inline-block", fontSize: 12, color: "#6EB5D8", textDecoration: "none", marginBottom: 18, opacity: 0.85, cursor: "pointer" },
+  panel: { width: 104, background: "#0D1520", border: "1px solid", borderRadius: 16, padding: "14px 11px", flexShrink: 0, cursor: "pointer", transition: "opacity 0.12s, border-color 0.12s", boxSizing: "border-box" },
+  panelLeft: { marginRight: -12, zIndex: 1 },
+  panelRight: { marginLeft: -12, zIndex: 1 },
+  panelTag: { fontSize: 10, fontWeight: 800, letterSpacing: "0.09em", marginBottom: 8 },
+  panelText: { fontSize: 11, color: "#6B7280", lineHeight: 1.55 },
+  panelHint: { fontSize: 10, color: "#374151", marginTop: 10, textAlign: "right" },
+  footer: { width: "100%", maxWidth: 500, padding: "10px 24px 22px", zIndex: 10, boxSizing: "border-box" },
+  bar: { height: 3, background: "rgba(255,255,255,0.07)", borderRadius: 2, marginBottom: 8 },
+  fill: { height: "100%", background: "linear-gradient(90deg, #2563EB, #6EB5D8)", borderRadius: 2, transition: "width 0.3s" },
+  counter: { textAlign: "center", fontSize: 11, color: "#6B7280", letterSpacing: "0.08em" },
+  resultWrap: { background: "#0D1520", borderRadius: 22, padding: "36px 28px", width: 310, marginTop: 60, border: "1px solid rgba(255,255,255,0.07)" },
+  resultEmoji: { fontSize: 44, textAlign: "center", marginBottom: 14 },
+  resultHeading: { fontSize: 20, fontWeight: 700, color: "#F9FAFB", textAlign: "center", margin: "0 0 24px" },
+  resultRow: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 0", fontSize: 13, borderBottom: "1px solid rgba(255,255,255,0.06)" },
+  resetBtn: { marginTop: 24, width: "100%", padding: "13px", background: "linear-gradient(135deg, #1E3A5F, #2563EB)", color: "#F0EDE8", border: "none", borderRadius: 11, fontSize: 14, fontWeight: 700, cursor: "pointer", letterSpacing: "0.05em" },
+  footerLinks: { display: "flex", gap: 10, justifyContent: "center", alignItems: "center", marginTop: 22, fontSize: 12 },
+  footerLink: { color: "#6B7280", textDecoration: "none" },
+  histLink: { marginTop: 10, background: "transparent", border: "none", color: "#6B7280", fontSize: 12, cursor: "pointer", fontFamily: "inherit", letterSpacing: "0.03em", padding: 4 },
+  histWrap: { width: "100%", maxWidth: 360, padding: "20px 16px 40px", overflowY: "auto", flex: 1, boxSizing: "border-box" },
+  histTitle: { color: "#F5F8FF", fontSize: 19, fontWeight: 800, textAlign: "center", margin: "6px 0 18px" },
+  histCard: { background: "linear-gradient(160deg, #111827 0%, #0D1520 100%)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 14, padding: "14px 14px 12px", marginBottom: 10 },
+  histCardTitle: { color: "#E5EAF2", fontSize: 13.5, fontWeight: 700, lineHeight: 1.45, margin: "6px 0 10px" },
+  histRow: { fontSize: 12, marginBottom: 8 },
+  histPcts: { display: "flex", gap: 12, alignItems: "center", fontSize: 11.5, borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: 8 },
+
+  hintOverlay: { position: "fixed", inset: 0, background: "rgba(4,9,18,0.82)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500, padding: 24 },
+  hintBox: { background: "linear-gradient(160deg, #111827 0%, #0D1520 100%)", border: "1px solid rgba(110,181,216,0.25)", borderRadius: 18, padding: "26px 24px", maxWidth: 320, width: "100%", textAlign: "center", boxShadow: "0 24px 60px rgba(0,0,0,0.6)" },
+  hintTitle: { color: "#F5F8FF", fontSize: 19, fontWeight: 800, marginBottom: 18 },
+  hintRow: { fontSize: 15, marginBottom: 12, letterSpacing: "0.01em" },
+  hintNote: { color: "#8893A8", fontSize: 12.5, lineHeight: 1.6, margin: "14px 0 18px" },
+  hintBtn: { width: "100%", padding: "13px", background: "linear-gradient(135deg, #1E3A5F, #2563EB)", color: "#F0EDE8", border: "none", borderRadius: 11, fontSize: 14.5, fontWeight: 700, cursor: "pointer", letterSpacing: "0.03em", fontFamily: "inherit" },
+
+  voteResultLabel: { fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", color: "#6B7280", textTransform: "uppercase", marginBottom: 16 },
+  voteRowTop: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, marginBottom: 6 },
+  youTag: { fontSize: 9, color: "#8DBBF5", letterSpacing: "0.08em" },
+  voteBarBg: { height: 8, background: "rgba(255,255,255,0.06)", borderRadius: 5, overflow: "hidden" },
+  voteBarFill: { height: "100%", borderRadius: 5, transition: "width 0.6s cubic-bezier(0.22,1,0.36,1)" },
+  voteTotal: { fontSize: 12, color: "#8893A8", textAlign: "center", marginTop: 16, letterSpacing: "0.04em" },
+  continueBtn: { marginTop: 18, width: "100%", padding: "13px", background: "linear-gradient(135deg, #1E3A5F, #2563EB)", color: "#F0EDE8", border: "none", borderRadius: 11, fontSize: 14, fontWeight: 700, cursor: "pointer", letterSpacing: "0.05em" },
+  voteActions: { display: "flex", gap: 9, marginTop: 18 },
+  shareBtn: { flexShrink: 0, padding: "13px 18px", background: "transparent", color: "#9FD0E8", border: "1px solid rgba(110,181,216,0.35)", borderRadius: 11, fontSize: 14, fontWeight: 700, cursor: "pointer", letterSpacing: "0.03em", fontFamily: "inherit" },
+  continueBtnFlex: { flex: 1, padding: "13px", background: "linear-gradient(135deg, #1E3A5F, #2563EB)", color: "#F0EDE8", border: "none", borderRadius: 11, fontSize: 14, fontWeight: 700, cursor: "pointer", letterSpacing: "0.05em", fontFamily: "inherit" },
+  shareMsg: { textAlign: "center", fontSize: 12, color: "#4CAF7D", marginTop: 10, fontWeight: 600 },
+
+  adminRoot: { width: "100%", maxWidth: 480, padding: "8px 18px 40px", boxSizing: "border-box" },
+  connBar: { fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", padding: "8px 14px", border: "1px solid", borderRadius: 10, marginBottom: 14, textAlign: "center" },
+  adminSection: { background: "#0D1520", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 16, padding: 18, marginBottom: 16 },
+  label: { display: "block", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "#6B7280", marginBottom: 8, textTransform: "uppercase" },
+  textarea: { width: "100%", background: "#07111F", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10, color: "#F0EDE8", fontFamily: "inherit", fontSize: 13, padding: "10px 12px", resize: "vertical", boxSizing: "border-box" },
+  row: { display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" },
+  select: { background: "#07111F", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10, color: "#9CA3AF", fontSize: 12, padding: "0 10px", fontFamily: "inherit" },
+  btn: { border: "none", borderRadius: 10, fontSize: 12.5, fontWeight: 700, padding: "10px 16px", cursor: "pointer", letterSpacing: "0.02em", flex: 1 },
+  btnSm: { border: "1px solid", borderRadius: 8, fontSize: 11.5, fontWeight: 700, padding: "7px 12px", cursor: "pointer", flex: 1 },
+  btnPrimary: { background: "linear-gradient(135deg, #1E3A5F, #2563EB)", color: "#F0EDE8" },
+  btnApprove: { background: "rgba(76,175,125,0.18)", color: "#7ADCA8", border: "1px solid rgba(76,175,125,0.35)" },
+  btnReject: { background: "rgba(224,90,90,0.12)", color: "#F09797", border: "1px solid rgba(224,90,90,0.3)" },
+  btnGhost: { background: "rgba(224,168,90,0.12)", color: "#E0C07A", border: "1px solid rgba(224,168,90,0.3)" },
+  helperNote: { fontSize: 11, color: "#4B5563", lineHeight: 1.6, marginTop: 6 },
+  errorText: { fontSize: 12, color: "#F09797", marginTop: 8 },
+  draftWrap: { background: "linear-gradient(160deg, #111827 0%, #0D1520 100%)", border: "1px solid rgba(37,99,235,0.3)", borderRadius: 16, padding: 18, marginBottom: 16 },
+  draftLabel: { fontSize: 10, fontWeight: 800, letterSpacing: "0.1em", color: "#6EB5D8", marginBottom: 10 },
+  draftCategory: { display: "inline-block", fontSize: 10, letterSpacing: "0.12em", fontWeight: 800, marginBottom: 8, padding: "3px 9px", borderRadius: 20 },
+  editTitle: { width: "100%", background: "transparent", border: "1px dashed rgba(255,255,255,0.15)", borderRadius: 8, color: "#F9FAFB", fontSize: 16, fontWeight: 700, lineHeight: 1.35, fontFamily: "inherit", padding: 8, marginBottom: 10, resize: "vertical", boxSizing: "border-box" },
+  editBody: { width: "100%", background: "transparent", border: "1px dashed rgba(255,255,255,0.1)", borderRadius: 8, color: "#9CA3AF", fontSize: 12.5, lineHeight: 1.6, fontFamily: "inherit", padding: 8, marginBottom: 14, resize: "vertical", boxSizing: "border-box" },
+  editArgLabel: { fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", marginBottom: 6, marginTop: 4, color: "#9CA3AF" },
+  editArg: { width: "100%", background: "rgba(255,255,255,0.03)", border: "1px dashed rgba(255,255,255,0.1)", borderRadius: 8, color: "#D1D5DB", fontSize: 12, lineHeight: 1.6, fontFamily: "inherit", padding: 8, marginBottom: 10, resize: "vertical", boxSizing: "border-box" },
+  editSource: { width: "100%", background: "rgba(110,181,216,0.06)", border: "1px solid rgba(110,181,216,0.25)", borderRadius: 8, color: "#9FD0E8", fontSize: 12, fontFamily: "inherit", padding: 9, marginBottom: 12, boxSizing: "border-box" },
+  queueItem: { background: "rgba(224,168,90,0.06)", border: "1px solid rgba(224,168,90,0.18)", borderRadius: 10, padding: 12, marginBottom: 10 },
+  approvedItem: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" },
+  approvedCat: { display: "inline-block", fontSize: 9, fontWeight: 800, letterSpacing: "0.08em", marginBottom: 4, padding: "2px 8px", borderRadius: 20 },
+  approvedTitle: { fontSize: 12.5, color: "#D1D5DB", lineHeight: 1.4, marginBottom: 6 },
+  removeBtn: { background: "transparent", border: "1px solid rgba(224,90,90,0.3)", color: "#E05A5A", fontSize: 11, padding: "5px 10px", borderRadius: 8, cursor: "pointer", flexShrink: 0 },
+
+  splash: { position: "fixed", inset: 0, background: "#07111F", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 9999, animation: "reyFadeOut 2.6s ease forwards", pointerEvents: "none" },
+  splashStack: { position: "relative", width: 132, height: 168, marginBottom: 30 },
+  splashDrop: { position: "absolute", inset: 0, animation: "reyDrop 1s cubic-bezier(0.18,0.9,0.32,1.28) both" },
+  splashCard: { width: 132, height: 168, borderRadius: 18, background: "linear-gradient(160deg, #111827 0%, #0D1520 100%)", boxShadow: "0 18px 40px rgba(0,0,0,0.5)", padding: 14, boxSizing: "border-box" },
+  splashPill: { width: 42, height: 12, borderRadius: 20, background: "rgba(139,127,216,0.5)", marginBottom: 14 },
+  splashLine: { height: 8, borderRadius: 6, background: "rgba(255,255,255,0.14)", marginBottom: 9 },
+  splashMiniRow: { display: "flex", gap: 8, marginTop: 18 },
+  splashMiniBox: { flex: 1, height: 38, borderRadius: 8, border: "1px solid" },
+  splashWord: { fontFamily: "'Inter', sans-serif", fontSize: 30, fontWeight: 800, color: "#F5F8FF", letterSpacing: "0.02em", animation: "reyRise 0.7s ease 0.9s both" },
+  splashBarWrap: { display: "flex", width: 84, height: 5, marginTop: 12, borderRadius: 4, overflow: "hidden", animation: "reyRise 0.7s ease 1.1s both", transformOrigin: "center" },
+  splashBarRed: { flex: 1, background: "#E05A5A", animation: "reyBarFill 0.7s ease 1.2s both", transformOrigin: "left" },
+  splashBarGreen: { flex: 1, background: "#4CAF7D", animation: "reyBarFill 0.7s ease 1.4s both", transformOrigin: "right" },
+};
+export const FONTS = `@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+@keyframes reyDrop {
+  0%   { transform: translateY(-180%); opacity: 0; }
+  70%  { opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes reyRise {
+  0%   { transform: translateY(14px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes reyBarFill {
+  0%   { transform: scaleX(0); }
+  100% { transform: scaleX(1); }
+}
+@keyframes reyFadeOut {
+  0%, 78% { opacity: 1; }
+  100%    { opacity: 0; }
+}`;

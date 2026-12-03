@@ -2,7 +2,7 @@
 // Görevi: uygulama kabuğunu önbelleğe almak, çevrimdışıyken nazik bir ekran göstermek.
 // Veri istekleri (Supabase/API) HER ZAMAN ağdan gider, asla önbellekten dönmez.
 
-const CACHE = "reyy-shell-v1";
+const CACHE = "reyy-shell-v2";
 const OFFLINE_URL = "/offline.html";
 const SHELL = ["/", "/offline.html", "/manifest.json", "/icon-192.png", "/icon-512.png"];
 
@@ -21,7 +21,10 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   // Sadece kendi sitemizin GET isteklerine karışırız
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // Sunucu fonksiyonları ve paylaşım sayfaları asla önbelleğe alınmaz
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/k/")) return;
 
   // Sayfa gezinmeleri: önce ağ, olmazsa çevrimdışı ekranı
   if (req.mode === "navigate") {

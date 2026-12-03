@@ -6,6 +6,7 @@
     "api/ingest.js": { "maxDuration": 60 }
   },
   "rewrites": [
-    { "source": "/.well-known/assetlinks.json", "destination": "/assetlinks-android.json" }
+    { "source": "/.well-known/assetlinks.json", "destination": "/assetlinks-android.json" },
+    { "source": "/k/:id", "destination": "/api/share?id=:id" }
   ]
 }

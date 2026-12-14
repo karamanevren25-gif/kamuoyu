@@ -1,31 +1,33 @@
-export const CATEGORIES = ["HUKUK", "SİYASET", "EKONOMİ", "EĞİTİM", "SAĞLIK", "DIŞ POLİTİKA", "ÇEVRE", "TEKNOLOJİ", "MAGAZİN", "SPOR", "DİĞER"];
-// Kategori renkleri — swipe renklerinden (yeşil/kırmızı/gri) kasıtlı olarak ayrı tonlar
+import { CATEGORIES, normalizeCategory } from "../../shared/config.js";
+
+export { CATEGORIES };
+
+// Kategori renkleri — oy renklerinden kasıtlı olarak ayrı tonlar
 export const CAT_COLOR = {
-  "HUKUK": "#8B7FD8",        // mor
-  "SİYASET": "#C77DBB",      // pembe-mor
-  "EKONOMİ": "#5BA3C7",      // mavi
-  "EĞİTİM": "#5BC7B0",       // turkuaz
-  "SAĞLIK": "#5FB87A",       // yeşilimsi (yumuşak)
-  "DIŞ POLİTİKA": "#C79A5B", // koyu altın
-  "ÇEVRE": "#7FB85B",        // fıstık yeşili
-  "TEKNOLOJİ": "#6E8FD8",    // indigo
-  "MAGAZİN": "#D87FA8",      // pembe
-  "SPOR": "#D88F5B",         // turuncu
-  "DİĞER": "#8893A8",        // nötr gri-mavi
+  politics: "#C77DBB",
+  economy: "#5BA3C7",
+  law: "#8B7FD8",
+  world: "#C79A5B",
+  health: "#5FB87A",
+  education: "#5BC7B0",
+  environment: "#7FB85B",
+  tech: "#6E8FD8",
+  society: "#B8A05B",
+  culture: "#D87FA8",
+  sports: "#D88F5B",
+  other: "#8893A8",
 };
-export const catColor = (c) => CAT_COLOR[c] || CAT_COLOR["DİĞER"];
-// Kaynak linkinden yayıncı adını (domain) çıkar — Google Play'in "orijinal kaynak" şartı için
+export const catColor = (c) => CAT_COLOR[normalizeCategory(c)] || CAT_COLOR.other;
+
+// Kaynak linkinden yayıncı adını (domain) çıkar
 export function sourceDomain(url) {
-  try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return "kaynak"; }
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
 }
+
+// Oy yönleri. labelKey → src/lib/i18n.js
 export const DIR = {
-  right: { label: "DESTEKLE", color: "#4CAF7D", sign: "✓" },
-  left: { label: "KARŞIYIM", color: "#E05A5A", sign: "✗" },
-  down: { label: "FİKRİM YOK", color: "#6B7280", sign: "—" },
-};
-export const STATUS_META = {
-  pending: { label: "ONAY BEKLİYOR", color: "#E0A85A" },
-  live: { label: "YAYINDA", color: "#4CAF7D" },
-  rejected: { label: "REDDEDİLDİ", color: "#6B7280" },
+  right: { labelKey: "agree", color: "#4CAF7D", sign: "✓" },
+  left: { labelKey: "disagree", color: "#E05A5A", sign: "✗" },
+  down: { labelKey: "noOpinion", color: "#6B7280", sign: "—" },
 };
 export const THRESHOLD = 85;

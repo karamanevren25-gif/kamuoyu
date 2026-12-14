@@ -1,12 +1,38 @@
 {
   "crons": [
-    { "path": "/api/ingest", "schedule": "0 6 * * *" }
+    {
+      "path": "/api/ingest",
+      "schedule": "0 6 * * *"
+    }
   ],
   "functions": {
-    "api/ingest.js": { "maxDuration": 60 }
+    "api/ingest.js": {
+      "maxDuration": 60
+    },
+    "api/generate.js": {
+      "maxDuration": 60
+    }
   },
   "rewrites": [
-    { "source": "/.well-known/assetlinks.json", "destination": "/assetlinks-android.json" },
-    { "source": "/k/:id", "destination": "/api/share?id=:id" }
+    {
+      "source": "/.well-known/assetlinks.json",
+      "destination": "/assetlinks-android.json"
+    },
+    {
+      "source": "/k/:id",
+      "destination": "/api/share?id=:id"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/gizlilik.html",
+      "destination": "/privacy.html",
+      "permanent": true
+    },
+    {
+      "source": "/hakkinda.html",
+      "destination": "/about.html",
+      "permanent": true
+    }
   ]
 }

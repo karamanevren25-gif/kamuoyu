@@ -1,6 +1,8 @@
-// Otomatik haber besleme: her bölgenin RSS akışından başlıkları çeker, her birini AI ile
-// tüm dillerde tartışma kartına dönüştürür ve veritabanına "pending" (onay bekliyor) olarak yazar.
-// Vercel her gün bir kez (cron) bu adresi çağırır.
+// Otomatik haber ajanı: her bölgenin RSS akışından başlıkları çeker, her birini AI ile
+// tüm dillerde tartışma kartına dönüştürür ve doğrudan yayınlar ("live").
+// INGEST_AUTO_PUBLISH=0 ise yayınlamaz, yönetici onayı için kuyruğa ("pending") yazar.
+// Vercel her gün her bölge için ayrı ayrı (cron, ?region=xx) bu adresi çağırır;
+// böylece her çağrı 60 sn sınırının rahatça altında kalır.
 // Manuel test: Authorization: Bearer <CRON_SECRET> başlığıyla (ya da ?secret=...) çağır.
 // Tek bölge için: ?region=us
 
@@ -9,7 +11,8 @@ import { SUPABASE_URL } from "./_lib/supabase.js";
 import { REGIONS, cardToRow } from "../shared/config.js";
 
 const PER_REGION = Number(process.env.INGEST_PER_REGION) || 3; // bölge başına en fazla yeni konu
-const CONCURRENCY = 4;        // aynı anda en fazla kaç AI çağrısı
+const CONCURRENCY = 5;        // aynı anda en fazla kaç AI çağrısı (tek bölgede tüm adaylar tek turda)
+const AUTO_PUBLISH = process.env.INGEST_AUTO_PUBLISH !== "0";
 const TIME_BUDGET_MS = 45000; // Vercel'in 60 sn sınırına takılmamak için yeni iş başlatma süresi
 const DEDUPE_WINDOW = 2000;   // tekrar kontrolü için bakılan son kayıt sayısı
 
@@ -144,7 +147,7 @@ export default async function handler(req, res) {
         const row = cardToRow({
           category: card.category, region, i18n: card.content,
           source: item.link, sourceName: hasSourceNameColumn ? item.sourceName : undefined,
-          status: "pending",
+          status: AUTO_PUBLISH ? "live" : "pending",
         });
         const insert = (body) => fetch(`${SUPABASE_URL}/rest/v1/topics`, {
           method: "POST",
@@ -172,7 +175,7 @@ export default async function handler(req, res) {
     });
     await runPool(tasks, CONCURRENCY);
 
-    res.status(200).json({ ok: true, ms: Date.now() - startedAt, regions: report });
+    res.status(200).json({ ok: true, published: AUTO_PUBLISH, ms: Date.now() - startedAt, regions: report });
   } catch (e) {
     res.status(500).json({ error: "Ingest failed: " + e.message });
   }

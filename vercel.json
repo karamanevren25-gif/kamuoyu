@@ -1,8 +1,24 @@
 {
   "crons": [
     {
-      "path": "/api/ingest",
+      "path": "/api/ingest?region=us",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/ingest?region=ca",
+      "schedule": "10 11 * * *"
+    },
+    {
+      "path": "/api/ingest?region=uk",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/ingest?region=eu",
+      "schedule": "10 6 * * *"
+    },
+    {
+      "path": "/api/report",
+      "schedule": "0 15 * * *"
     }
   ],
   "functions": {
@@ -11,6 +27,9 @@
     },
     "api/generate.js": {
       "maxDuration": 60
+    },
+    "api/report.js": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

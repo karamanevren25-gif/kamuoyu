@@ -4,6 +4,7 @@
 
 import { generateCard, Anthropic } from "./_lib/card.js";
 import { verifyAdmin } from "./_lib/supabase.js";
+import { REGION_CODES } from "../shared/config.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -17,7 +18,11 @@ export default async function handler(req, res) {
     return;
   }
 
-  const { topic } = req.body || {};
+  const { topic, region } = req.body || {};
+  if (!REGION_CODES.includes(region)) {
+    res.status(400).json({ error: "Geçersiz bölge" });
+    return;
+  }
   if (!topic || typeof topic !== "string" || !topic.trim()) {
     res.status(400).json({ error: "Konu boş olamaz" });
     return;
@@ -33,7 +38,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const card = await generateCard(topic.trim());
+    const card = await generateCard(topic.trim(), region);
     res.status(200).json(card);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) {

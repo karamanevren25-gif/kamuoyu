@@ -1,14 +1,17 @@
-// Otomatik haber besleme: RSS'ten başlıkları çeker, her birini AI ile
-// dengeli karta dönüştürür ve veritabanına "pending" (onay bekliyor) olarak yazar.
+// Otomatik haber besleme: her bölgenin RSS akışından başlıkları çeker, her birini AI ile
+// tüm dillerde tartışma kartına dönüştürür ve veritabanına "pending" (onay bekliyor) olarak yazar.
 // Vercel her gün bir kez (cron) bu adresi çağırır.
 // Manuel test: Authorization: Bearer <CRON_SECRET> başlığıyla (ya da ?secret=...) çağır.
+// Tek bölge için: ?region=us
 
-import { generateCard, CATEGORIES } from "./_lib/card.js";
+import { generateCard } from "./_lib/card.js";
 import { SUPABASE_URL } from "./_lib/supabase.js";
+import { REGIONS, cardToRow } from "../shared/config.js";
 
-const DEFAULT_FEED = "https://news.google.com/rss?hl=tr&gl=TR&ceid=TR:tr";
-const MAX_PER_RUN = 6; // her çalışmada en fazla kaç haber işlensin (zaman/maliyet sınırı)
-const DEDUPE_WINDOW = 1000; // tekrar kontrolü için bakılan son kayıt sayısı
+const PER_REGION = Number(process.env.INGEST_PER_REGION) || 3; // bölge başına en fazla yeni konu
+const CONCURRENCY = 4;        // aynı anda en fazla kaç AI çağrısı
+const TIME_BUDGET_MS = 45000; // Vercel'in 60 sn sınırına takılmamak için yeni iş başlatma süresi
+const DEDUPE_WINDOW = 2000;   // tekrar kontrolü için bakılan son kayıt sayısı
 
 function decodeEntities(s) {
   return s
@@ -31,14 +34,13 @@ export function parseItems(xml, limit) {
     const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
     const linkMatch = block.match(/<link>([\s\S]*?)<\/link>/i);
     // Google News her habere gerçek yayıncıyı <source url="...">Ad</source> olarak ekler.
-    // Linkler news.google.com yönlendirmesi olduğu için yayıncı adını buradan alıyoruz.
     const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/i);
     if (!titleMatch) continue;
 
     let title = decodeEntities(titleMatch[1]);
     let sourceName = sourceMatch ? decodeEntities(sourceMatch[1]) : "";
-    // Google News başlık sonuna " - Kaynak" ekler; kırp ama yayıncı adını kaybetme
-    const tail = title.match(/\s+-\s+([^-]{2,40})$/);
+    // Google News başlık sonuna " - Yayıncı" ekler; kırp ama yayıncı adını kaybetme
+    const tail = title.match(/\s+[-–]\s+([^-–]{2,50})$/);
     if (tail) {
       if (!sourceName) sourceName = tail[1].trim();
       title = title.slice(0, tail.index).trim();
@@ -51,20 +53,35 @@ export function parseItems(xml, limit) {
   return items;
 }
 
+/** Basit eşzamanlılık sınırlayıcı */
+async function runPool(tasks, limit) {
+  const results = [];
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+    while (i < tasks.length) {
+      const idx = i++;
+      results[idx] = await tasks[idx]();
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 export default async function handler(req, res) {
+  const startedAt = Date.now();
   // Güvenlik: sadece Vercel cron (Authorization header) veya doğru ?secret= ile çalışır
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = req.headers.authorization || "";
   const querySecret = (req.query && req.query.secret) || "";
   const allowed = cronSecret && (authHeader === `Bearer ${cronSecret}` || querySecret === cronSecret);
   if (!allowed) {
-    res.status(401).json({ error: "Yetkisiz istek" });
+    res.status(401).json({ error: "Unauthorized" });
     return;
   }
 
   const serviceKey = process.env.SUPABASE_SERVICE_KEY;
   if (!serviceKey) {
-    res.status(500).json({ error: "SUPABASE_SERVICE_KEY ayarlanmamış" });
+    res.status(500).json({ error: "SUPABASE_SERVICE_KEY is not set" });
     return;
   }
   const sbHeaders = {
@@ -73,15 +90,11 @@ export default async function handler(req, res) {
     "Content-Type": "application/json",
   };
 
-  try {
-    // 1) RSS'i çek ve başlıkları ayıkla
-    const feedUrl = process.env.NEWS_RSS_URL || DEFAULT_FEED;
-    const feedRes = await fetch(feedUrl, { headers: { "User-Agent": "ReyyBot/1.0" } });
-    if (!feedRes.ok) throw new Error(`RSS ${feedRes.status}`);
-    const xml = await feedRes.text();
-    const items = parseItems(xml, MAX_PER_RUN * 4); // biraz fazla al, tekrarları eleyince azalır
+  const onlyRegion = req.query && req.query.region;
+  const regions = REGIONS.filter((r) => !onlyRegion || r.code === onlyRegion);
 
-    // 2) Son eklenenleri topla (tekrar engelleme) — tüm tabloyu değil, son N kaydı
+  try {
+    // 1) Son eklenenleri topla (tekrar engelleme)
     const existRes = await fetch(
       `${SUPABASE_URL}/rest/v1/topics?select=source_url&order=created_at.desc&limit=${DEDUPE_WINDOW}`,
       { headers: sbHeaders }
@@ -89,51 +102,78 @@ export default async function handler(req, res) {
     const existing = existRes.ok ? await existRes.json() : [];
     const seen = new Set(existing.map((r) => r.source_url).filter(Boolean));
 
-    // 3) Yeni başlıkları işle
-    const results = { added: 0, skipped: 0, errors: 0, titles: [] };
-    let hasSourceNameColumn = true; // source_name sütunu yoksa bir kez düşer, sonra onsuz yazar
-    for (const item of items) {
-      if (results.added >= MAX_PER_RUN) break;
-      if (!item.link || seen.has(item.link)) { results.skipped++; continue; }
-
+    // 2) Her bölgenin akışını paralel çek, aday haberleri seç
+    const report = {};
+    const candidates = [];
+    await Promise.all(regions.map(async (region) => {
+      report[region.code] = { added: 0, skipped: 0, errors: 0, titles: [] };
       try {
-        const card = await generateCard(item.title, { allowSkip: true });
-        if (card.skip) { results.skipped++; seen.add(item.link); continue; }
+        const feedUrl = process.env[`NEWS_RSS_${region.code.toUpperCase()}`] || region.feed;
+        const feedRes = await fetch(feedUrl, { headers: { "User-Agent": "ReyyBot/1.0" } });
+        if (!feedRes.ok) throw new Error(`RSS ${feedRes.status}`);
+        const items = parseItems(await feedRes.text(), PER_REGION * 5);
+        // Her bölgeden PER_REGION'ın biraz fazlası aday: bir kısmı "skip" dönebilir
+        const fresh = items.filter((it) => it.link && !seen.has(it.link)).slice(0, PER_REGION + 2);
+        report[region.code].skipped += items.length - fresh.length;
+        for (const item of fresh) candidates.push({ region: region.code, item });
+      } catch (e) {
+        report[region.code].errors++;
+        report[region.code].feedError = e.message;
+      }
+    }));
 
-        const row = {
-          category: CATEGORIES.includes(card.category) ? card.category : "DİĞER",
-          title: card.title || item.title,
-          summary: card.summary || "",
-          for_text: card.forArgument || "",
-          against_text: card.againstArgument || "",
-          expert_role: card.expertRole || "Uzman Değerlendirmesi",
-          expert_text: card.expertOpinion || "",
+    // 3) Adayları sırayla bölgeler arasında dağıtarak işle (bir bölge diğerlerini aç bırakmasın)
+    const byRegion = {};
+    for (const c of candidates) (byRegion[c.region] = byRegion[c.region] || []).push(c);
+    const interleaved = [];
+    for (let i = 0; Object.values(byRegion).some((l) => l[i]); i++) {
+      for (const list of Object.values(byRegion)) if (list[i]) interleaved.push(list[i]);
+    }
+
+    let hasSourceNameColumn = true;
+    const tasks = interleaved.map(({ region, item }) => async () => {
+      const r = report[region];
+      if (r.added >= PER_REGION) return;
+      if (Date.now() - startedAt > TIME_BUDGET_MS) { r.deferred = (r.deferred || 0) + 1; return; }
+      try {
+        const card = await generateCard(item.title, region, { allowSkip: true });
+        seen.add(item.link);
+        if (card.skip) { r.skipped++; return; }
+        if (r.added >= PER_REGION) return;
+
+        const row = cardToRow({
+          category: card.category, region, i18n: card.content,
+          source: item.link, sourceName: hasSourceNameColumn ? item.sourceName : undefined,
           status: "pending",
-          source_url: item.link,
-        };
+        });
         const insert = (body) => fetch(`${SUPABASE_URL}/rest/v1/topics`, {
           method: "POST",
           headers: { ...sbHeaders, Prefer: "return=minimal" },
           body: JSON.stringify(body),
         });
-
-        let insertRes = await insert(hasSourceNameColumn && item.sourceName ? { ...row, source_name: item.sourceName } : row);
-        if (!insertRes.ok && hasSourceNameColumn && item.sourceName && insertRes.status === 400) {
-          // Büyük ihtimalle source_name sütunu henüz eklenmemiş (bkz. supabase/migrations)
+        let insertRes = await insert(row);
+        if (!insertRes.ok && "source_name" in row && insertRes.status === 400) {
+          // source_name sütunu yoksa onsuz dene
           hasSourceNameColumn = false;
+          delete row.source_name;
           insertRes = await insert(row);
         }
-        if (!insertRes.ok) { results.errors++; continue; }
-        results.added++;
-        results.titles.push(row.title);
-        seen.add(item.link);
+        if (!insertRes.ok) {
+          r.errors++;
+          r.dbError = `${insertRes.status} ${(await insertRes.text()).slice(0, 200)}`;
+          return;
+        }
+        r.added++;
+        r.titles.push(row.title);
       } catch (e) {
-        results.errors++;
+        r.errors++;
+        r.aiError = e.message;
       }
-    }
+    });
+    await runPool(tasks, CONCURRENCY);
 
-    res.status(200).json({ ok: true, sourceNameColumn: hasSourceNameColumn, ...results });
+    res.status(200).json({ ok: true, ms: Date.now() - startedAt, regions: report });
   } catch (e) {
-    res.status(500).json({ error: "Beslenme hatası: " + e.message });
+    res.status(500).json({ error: "Ingest failed: " + e.message });
   }
 }

@@ -1,3 +1,5 @@
+import { cardToRow, normalizeCategory, DEFAULT_LANG } from "../../shared/config.js";
+
 /* ════════ SUPABASE BAĞLANTISI ════════ */
 export const SUPABASE_URL = "https://mzfnafgmlutucxnpuuzo.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_BdT_E38q0e2Ieb5lrDiUVA_kksMkRhv";
@@ -77,68 +79,67 @@ export function signOut() {
   try { localStorage.removeItem("kamuoyu_refresh"); } catch (e) {}
 }
 
-// Veritabanı satırını arayüz biçimine çevir
+// Veritabanı satırı. Çok dilli içerik i18n sütununda; arayüze localize() ile seçilen dilde verilir.
 const fromRow = (r) => ({
   id: r.id,
-  category: r.category,
-  title: r.title,
-  summary: r.summary,
+  category: normalizeCategory(r.category),
+  region: r.region || null,
   status: r.status,
   source: r.source_url || "",
   sourceName: r.source_name || "",
-  for: { text: r.for_text || "" },
-  against: { text: r.against_text || "" },
-  expert: { author: r.expert_role || "Uzman Değerlendirmesi", text: r.expert_text || "" },
+  i18n: r.i18n && typeof r.i18n === "object" ? r.i18n : null,
+  // eski tek dilli sütunlar (i18n yoksa yedek olarak)
+  legacy: {
+    title: r.title || "", summary: r.summary || "",
+    forArgument: r.for_text || "", againstArgument: r.against_text || "",
+    expertRole: r.expert_role || "", expertOpinion: r.expert_text || "",
+  },
 });
 
-// Genel ziyaretçi yalnızca yayındakileri ister; liste büyüdükçe yavaşlamasın diye sınırlı.
-export async function dbGet(status, limit = 300) {
-  const url = status
-    ? `${REST}/topics?status=eq.${status}&select=*&order=created_at.desc&limit=${limit}`
-    : `${REST}/topics?select=*&order=created_at.desc&limit=${limit}`;
-  const res = await fetch(url, { headers: authHeaders() });
+/** Konuyu seçilen dilde arayüz biçimine çevir (dil yoksa İngilizce, o da yoksa eski sütunlar). */
+export function localize(topic, lang) {
+  const c = (topic.i18n && (topic.i18n[lang] || topic.i18n[DEFAULT_LANG])) || topic.legacy;
+  return {
+    ...topic,
+    title: c.title || "",
+    summary: c.summary || "",
+    for: { text: c.forArgument || "" },
+    against: { text: c.againstArgument || "" },
+    expert: { author: c.expertRole || "", text: c.expertOpinion || "" },
+  };
+}
+
+/**
+ * Konuları getir.
+ * status: "live" (ziyaretçi) veya null (yönetici: hepsi)
+ * region: verilirse yalnızca o bölgenin konuları
+ */
+export async function dbGet(status, { region = null, limit = 300 } = {}) {
+  const q = ["select=*", "order=created_at.desc", `limit=${limit}`];
+  if (status) q.push(`status=eq.${status}`);
+  if (region) q.push(`region=eq.${encodeURIComponent(region)}`);
+  const res = await fetch(`${REST}/topics?${q.join("&")}`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`GET ${res.status}`);
   return (await res.json()).map(fromRow);
 }
 
-export async function dbInsert(topic) {
-  const body = {
-    category: topic.category,
-    title: topic.title,
-    summary: topic.summary,
-    for_text: topic.for.text,
-    against_text: topic.against.text,
-    expert_role: topic.expert.author,
-    expert_text: topic.expert.text,
-    source_url: topic.source ? topic.source.trim() : null,
-    status: topic.status || "pending",
-  };
+/** Yeni konu ekle. card: { category, region, i18n, source, status } */
+export async function dbInsert(card) {
   const res = await fetch(`${REST}/topics`, {
     method: "POST",
     headers: { ...authHeaders(), Prefer: "return=representation" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(cardToRow({ ...card, status: card.status || "pending" })),
   });
   if (!res.ok) throw new Error(`INSERT ${res.status}`);
   return fromRow((await res.json())[0]);
 }
 
-// Mevcut bir konunun metinlerini güncelle (kuyruktaki AI taslaklarını düzenlemek için)
-export async function dbUpdate(id, topic) {
-  const body = {
-    category: topic.category,
-    title: topic.title,
-    summary: topic.summary,
-    for_text: topic.for.text,
-    against_text: topic.against.text,
-    expert_role: topic.expert.author,
-    expert_text: topic.expert.text,
-    source_url: topic.source ? topic.source.trim() : null,
-  };
-  if (topic.status) body.status = topic.status;
+/** Mevcut konuyu güncelle (kuyruktaki AI taslaklarını düzenlemek için) */
+export async function dbUpdate(id, card) {
   const res = await fetch(`${REST}/topics?id=eq.${id}`, {
     method: "PATCH",
     headers: { ...authHeaders(), Prefer: "return=minimal" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(cardToRow(card)),
   });
   if (!res.ok) throw new Error(`UPDATE ${res.status}`);
 }

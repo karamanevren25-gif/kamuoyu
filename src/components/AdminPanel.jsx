@@ -1,19 +1,35 @@
 import { useState } from "react";
-import { dbInsert, dbUpdate, dbUpdateStatus, dbDelete, getToken } from "../lib/api.js";
+import { dbInsert, dbUpdate, dbUpdateStatus, dbDelete, getToken, localize } from "../lib/api.js";
 import { CATEGORIES, catColor, sourceDomain, DIR } from "../lib/constants.js";
+import { LANGS, REGIONS, CONTENT_FIELDS } from "../../shared/config.js";
 import { S } from "../styles.js";
 
-const AUTO = "OTOMATİK";
+// Yönetici paneli bilerek Türkçe: yalnızca yönetici kullanıyor.
+const REGION_TR = { us: "ABD", ca: "Kanada", uk: "Birleşik Krallık", eu: "Avrupa Birliği" };
+const CATEGORY_TR = { politics: "Siyaset", economy: "Ekonomi", law: "Hukuk", world: "Dünya", health: "Sağlık", education: "Eğitim", environment: "Çevre", tech: "Teknoloji", society: "Toplum", culture: "Kültür", sports: "Spor", other: "Diğer" };
+const FIELD_TR = {
+  title: "Başlık (soru)", summary: "Özet", forArgument: "✓ Lehte argüman", againstArgument: "✗ Aleyhte argüman",
+  expertRole: "Uzman alanı", expertOpinion: "Uzman görüşü",
+};
+const AUTO = "auto";
+const regionLabel = (code) => {
+  const r = REGIONS.find(x => x.code === code);
+  return r ? `${r.flag} ${REGION_TR[code]}` : `🏳 ${code || "bölgesiz"}`;
+};
+const emptyContent = () => Object.fromEntries(CONTENT_FIELDS.map(f => [f, ""]));
 
 /* ════════ ADMIN PANEL ════════ */
 export default function AdminPanel({ allTopics, reload, conn }) {
   const [input, setInput] = useState("");
+  const [genRegion, setGenRegion] = useState(REGIONS[0].code);
   const [category, setCategory] = useState(AUTO);
-  const [draft, setDraft] = useState(null); // draft.id varsa mevcut konuyu düzenliyoruz
+  const [draft, setDraft] = useState(null); // { id?, originalStatus?, category, region, source, i18n: {en:{...}, ...} }
+  const [draftLang, setDraftLang] = useState("en");
   const [generating, setGenerating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [showRejected, setShowRejected] = useState(false);
+  const [listRegion, setListRegion] = useState("all");
 
   async function generateDraft() {
     if (!input.trim() || generating) return;
@@ -23,19 +39,17 @@ export default function AdminPanel({ allTopics, reload, conn }) {
       const response = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ topic: input.trim() }),
+        body: JSON.stringify({ topic: input.trim(), region: genRegion }),
       });
       const parsed = await response.json();
-      if (!response.ok) {
-        throw new Error(parsed.error || "Bilinmeyen hata");
-      }
+      if (!response.ok) throw new Error(parsed.error || "Bilinmeyen hata");
       setDraft({
-        category: category !== AUTO ? category : (CATEGORIES.includes(parsed.category) ? parsed.category : "DİĞER"),
-        title: parsed.title || "", summary: parsed.summary || "",
-        for: { text: parsed.forArgument || "" }, against: { text: parsed.againstArgument || "" },
-        expert: { author: parsed.expertRole || "Uzman Değerlendirmesi", text: parsed.expertOpinion || "" },
+        category: category !== AUTO ? category : (CATEGORIES.includes(parsed.category) ? parsed.category : "other"),
+        region: genRegion,
         source: "",
+        i18n: parsed.content,
       });
+      setDraftLang("en");
     } catch (e) {
       setError("Taslak oluşturulamadı: " + e.message);
     } finally { setGenerating(false); }
@@ -43,11 +57,13 @@ export default function AdminPanel({ allTopics, reload, conn }) {
 
   async function saveDraft(status) {
     if (!draft || busy) return;
-    if (!draft.title.trim()) { setError("Başlık boş olamaz"); return; }
+    const missing = LANGS.filter(l => !(draft.i18n[l.code] && draft.i18n[l.code].title.trim()));
+    if (missing.length) { setError("Başlık boş olamaz: " + missing.map(l => l.code.toUpperCase()).join(", ")); return; }
     setBusy(true); setError(null);
     try {
-      if (draft.id) await dbUpdate(draft.id, { ...draft, status });
-      else await dbInsert({ ...draft, status });
+      const card = { category: draft.category, region: draft.region, i18n: draft.i18n, source: draft.source, status };
+      if (draft.id) await dbUpdate(draft.id, card);
+      else await dbInsert(card);
       setDraft(null); setInput("");
       await reload();
     } catch (e) {
@@ -55,19 +71,19 @@ export default function AdminPanel({ allTopics, reload, conn }) {
     } finally { setBusy(false); }
   }
 
-  function editTopic(t) {
+  function editTopic(tp) {
     setError(null);
+    // Eski (tek dilli) kayıtlarda i18n yok: eski metni İngilizce sekmesine koy, diğer diller boş başlar
+    const i18n = {};
+    for (const l of LANGS) {
+      i18n[l.code] = { ...emptyContent(), ...((tp.i18n && tp.i18n[l.code]) || (l.code === "en" && !tp.i18n ? tp.legacy : {})) };
+    }
     setDraft({
-      id: t.id,
-      originalStatus: t.status,
-      category: t.category,
-      title: t.title || "",
-      summary: t.summary || "",
-      for: { text: t.for.text },
-      against: { text: t.against.text },
-      expert: { author: t.expert.author, text: t.expert.text },
-      source: t.source || "",
+      id: tp.id, originalStatus: tp.status,
+      category: tp.category, region: tp.region || REGIONS[0].code,
+      source: tp.source || "", i18n,
     });
+    setDraftLang("en");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -77,27 +93,44 @@ export default function AdminPanel({ allTopics, reload, conn }) {
     catch (e) { setError("Güncellenemedi: " + e.message); }
     finally { setBusy(false); }
   }
-  async function remove(t) {
-    if (!window.confirm(`"${t.title}" kalıcı olarak silinsin mi? Bu konuya verilen oylar da etkilenebilir.`)) return;
+  async function remove(tp) {
+    if (!window.confirm(`"${localize(tp, "en").title}" kalıcı olarak silinsin mi? Bu konuya verilen oylar da etkilenebilir.`)) return;
     setBusy(true);
-    try { await dbDelete(t.id); await reload(); }
+    try { await dbDelete(tp.id); await reload(); }
     catch (e) { setError("Silinemedi: " + e.message); }
     finally { setBusy(false); }
   }
 
-  const editField = (field, sub) => (e) =>
-    setDraft(d => sub ? { ...d, [field]: { ...d[field], text: e.target.value } } : { ...d, [field]: e.target.value });
-  const editExpertRole = (e) => setDraft(d => ({ ...d, expert: { ...d.expert, author: e.target.value } }));
+  const setField = (field) => (e) => setDraft(d => ({ ...d, [field]: e.target.value }));
+  const setContent = (field) => (e) => {
+    const v = e.target.value;
+    setDraft(d => ({ ...d, i18n: { ...d.i18n, [draftLang]: { ...d.i18n[draftLang], [field]: v } } }));
+  };
 
-  const pending = allTopics.filter(t => t.status === "pending");
-  const live = allTopics.filter(t => t.status === "live");
-  const rejected = allTopics.filter(t => t.status === "rejected");
+  const inList = (tp) => listRegion === "all" || (tp.region || "none") === listRegion;
+  const pending = allTopics.filter(tp => tp.status === "pending" && inList(tp));
+  const live = allTopics.filter(tp => tp.status === "live" && inList(tp));
+  const rejected = allTopics.filter(tp => tp.status === "rejected" && inList(tp));
+  const regionsInData = Array.from(new Set(allTopics.map(tp => tp.region || "none")));
 
-  const sourceTag = (t) => t.source ? (
-    <a href={t.source} target="_blank" rel="noreferrer" style={S.adminSource}>
-      📰 {t.sourceName || sourceDomain(t.source)} ↗
+  const en = (tp) => localize(tp, "en");
+  const catTag = (c) => (
+    <div style={{ ...S.approvedCat, color: catColor(c), background: catColor(c) + "22" }}>{(CATEGORY_TR[c] || c).toUpperCase()}</div>
+  );
+  const metaRow = (tp) => (
+    <div style={S.adminMeta}>
+      {catTag(tp.category)}
+      <span style={S.adminRegion}>{regionLabel(tp.region)}</span>
+      {!tp.i18n && <span style={{ ...S.adminRegion, color: "#E0A85A" }}>tek dilli (eski)</span>}
+    </div>
+  );
+  const sourceTag = (tp) => tp.source ? (
+    <a href={tp.source} target="_blank" rel="noreferrer" style={S.adminSource}>
+      📰 {tp.sourceName || sourceDomain(tp.source)} ↗
     </a>
   ) : null;
+
+  const dc = draft ? (draft.i18n[draftLang] || emptyContent()) : null;
 
   return (
     <div style={S.adminRoot}>
@@ -111,17 +144,20 @@ export default function AdminPanel({ allTopics, reload, conn }) {
       {/* Üretim */}
       {!draft && (
         <div style={S.adminSection}>
-          <label style={S.label}>Haber başlığı / kısa konu</label>
-          <textarea style={S.textarea} rows={2} placeholder="örn: Hükümet KDV oranını %20'ye çıkarmayı planlıyor" value={input} onChange={e => setInput(e.target.value)} />
+          <label style={S.label}>Haber başlığı / kısa konu (herhangi bir dilde)</label>
+          <textarea style={S.textarea} rows={2} placeholder="e.g. Senate passes bill to ban TikTok nationwide" value={input} onChange={e => setInput(e.target.value)} />
           <div style={S.row}>
+            <select style={S.select} value={genRegion} onChange={e => setGenRegion(e.target.value)} aria-label="Bölge">
+              {REGIONS.map(r => <option key={r.code} value={r.code}>{regionLabel(r.code)}</option>)}
+            </select>
             <select style={S.select} value={category} onChange={e => setCategory(e.target.value)} aria-label="Kategori">
               <option value={AUTO}>Kategori: AI seçsin</option>
-              {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+              {CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY_TR[c]}</option>)}
             </select>
-            <button style={{ ...S.btn, ...S.btnPrimary, opacity: generating || !input.trim() ? 0.5 : 1 }} disabled={generating || !input.trim()} onClick={generateDraft}>
-              {generating ? "Oluşturuluyor…" : "🤖 AI ile Taslak Oluştur"}
-            </button>
           </div>
+          <button style={{ ...S.btn, ...S.btnPrimary, width: "100%", marginTop: 8, opacity: generating || !input.trim() ? 0.5 : 1 }} disabled={generating || !input.trim()} onClick={generateDraft}>
+            {generating ? "Oluşturuluyor… (4 dil, ~20 sn)" : "🤖 AI ile Taslak Oluştur"}
+          </button>
         </div>
       )}
       {error && <p style={S.errorText}>{error}</p>}
@@ -130,22 +166,42 @@ export default function AdminPanel({ allTopics, reload, conn }) {
       {draft && (
         <div style={S.draftWrap}>
           <div style={S.draftLabel}>{draft.id ? "KONUYU DÜZENLE" : "TASLAK — DÜZENLE VE KAYDET"}</div>
-          <select style={{ ...S.select, color: catColor(draft.category), marginBottom: 10 }} value={draft.category} onChange={editField("category")} aria-label="Kategori">
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <textarea style={S.editTitle} rows={2} value={draft.title} onChange={editField("title")} aria-label="Başlık" />
-          <div style={S.charCount}>{draft.title.length}/70</div>
-          <textarea style={S.editBody} rows={3} value={draft.summary} onChange={editField("summary")} aria-label="Özet" />
-          <div style={S.editArgLabel}><span style={{ color: DIR.right.color }}>✓ DESTEKLEYEN GÖRÜŞ</span></div>
-          <textarea style={S.editArg} rows={3} value={draft.for.text} onChange={editField("for", true)} />
-          <div style={S.editArgLabel}><span style={{ color: DIR.left.color }}>✗ KARŞI GÖRÜŞ</span></div>
-          <textarea style={S.editArg} rows={3} value={draft.against.text} onChange={editField("against", true)} />
-          <div style={S.editArgLabel}>↑ UZMAN ALANI</div>
-          <input style={S.editSource} value={draft.expert.author} onChange={editExpertRole} />
-          <div style={S.editArgLabel}>↑ UZMAN GÖRÜŞÜ</div>
-          <textarea style={S.editArg} rows={3} value={draft.expert.text} onChange={editField("expert", true)} />
+          <div style={S.row}>
+            <select style={S.select} value={draft.region} onChange={setField("region")} aria-label="Bölge">
+              {REGIONS.map(r => <option key={r.code} value={r.code}>{regionLabel(r.code)}</option>)}
+            </select>
+            <select style={{ ...S.select, color: catColor(draft.category) }} value={draft.category} onChange={setField("category")} aria-label="Kategori">
+              {CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY_TR[c]}</option>)}
+            </select>
+          </div>
+
+          {/* Dil sekmeleri */}
+          <div style={S.langTabs} role="tablist">
+            {LANGS.map(l => {
+              const filled = draft.i18n[l.code] && draft.i18n[l.code].title.trim();
+              return (
+                <button key={l.code} role="tab" aria-selected={draftLang === l.code} onClick={() => setDraftLang(l.code)}
+                  style={{ ...S.langTab, ...(draftLang === l.code ? S.langTabOn : {}), ...(filled ? {} : { color: "#E0A85A" }) }}>
+                  {l.code.toUpperCase()}{!filled && " •"}
+                </button>
+              );
+            })}
+          </div>
+
+          {CONTENT_FIELDS.map(f => (
+            <div key={f}>
+              <div style={S.editArgLabel}>
+                <span style={{ color: f === "forArgument" ? DIR.right.color : f === "againstArgument" ? DIR.left.color : undefined }}>{FIELD_TR[f]}</span>
+                {f === "title" && <span style={{ float: "right", opacity: 0.6 }}>{dc.title.length}/80</span>}
+              </div>
+              {f === "expertRole"
+                ? <input style={S.editSource} value={dc[f]} onChange={setContent(f)} />
+                : <textarea style={f === "title" ? S.editTitle : S.editArg} rows={f === "title" ? 2 : 3} value={dc[f]} onChange={setContent(f)} />}
+            </div>
+          ))}
+
           <div style={S.editArgLabel}>📰 KAYNAK LİNKİ <span style={{ opacity: 0.6 }}>(isteğe bağlı)</span></div>
-          <input style={S.editSource} type="url" placeholder="https://haberkaynagi.com/haber..." value={draft.source || ""} onChange={editField("source")} />
+          <input style={S.editSource} type="url" placeholder="https://..." value={draft.source || ""} onChange={setField("source")} />
           <div style={S.row}>
             <button style={{ ...S.btn, ...S.btnReject }} onClick={() => setDraft(null)} disabled={busy}>✗ İptal</button>
             {draft.originalStatus !== "live" && (
@@ -158,45 +214,59 @@ export default function AdminPanel({ allTopics, reload, conn }) {
         </div>
       )}
 
+      {/* Bölge filtresi */}
+      <div style={{ ...S.filterBar, padding: "0 0 10px" }}>
+        {["all", ...REGIONS.map(r => r.code), ...regionsInData.filter(c => c !== "all" && !REGIONS.some(r => r.code === c))].map(c => (
+          <button key={c} onClick={() => setListRegion(c)}
+            style={{ ...S.chip, ...(listRegion === c ? S.chipAllActive : S.chipInactive) }}>
+            {c === "all" ? "Tüm bölgeler" : regionLabel(c)}
+          </button>
+        ))}
+      </div>
+
       {/* Onay kuyruğu */}
       {pending.length > 0 && (
         <div style={S.adminSection}>
           <label style={S.label}>⏳ Onay bekleyenler ({pending.length})</label>
-          {pending.map(t => (
-            <div key={t.id} style={S.queueItem}>
-              <div style={{ ...S.approvedCat, color: catColor(t.category), background: catColor(t.category) + "22" }}>{t.category}</div>
-              <div style={S.approvedTitle}>{t.title}</div>
-              {/* Yayınlamadan önce AI metnini görebilmek için özet ve argümanlar */}
-              <details style={S.queueDetails}>
-                <summary style={S.queueSummary}>Metni göster</summary>
-                <p style={S.queueText}>{t.summary}</p>
-                <p style={{ ...S.queueText, color: DIR.right.color }}>✓ {t.for.text}</p>
-                <p style={{ ...S.queueText, color: DIR.left.color }}>✗ {t.against.text}</p>
-                <p style={{ ...S.queueText, opacity: 0.8 }}>↑ {t.expert.author}: {t.expert.text}</p>
-              </details>
-              {sourceTag(t)}
-              <div style={S.row}>
-                <button style={{ ...S.btnSm, ...S.btnReject }} onClick={() => changeStatus(t.id, "rejected")} disabled={busy}>✗ Reddet</button>
-                <button style={{ ...S.btnSm, ...S.btnGhost }} onClick={() => editTopic(t)} disabled={busy}>✎ Düzenle</button>
-                <button style={{ ...S.btnSm, ...S.btnApprove }} onClick={() => changeStatus(t.id, "live")} disabled={busy}>✓ Yayınla</button>
+          {pending.map(tp => {
+            const c = en(tp);
+            return (
+              <div key={tp.id} style={S.queueItem}>
+                {metaRow(tp)}
+                <div style={S.approvedTitle}>{c.title}</div>
+                {/* Yayınlamadan önce AI metnini görebilmek için özet ve argümanlar (İngilizce) */}
+                <details style={S.queueDetails}>
+                  <summary style={S.queueSummary}>Metni göster (EN)</summary>
+                  <p style={S.queueText}>{c.summary}</p>
+                  <p style={{ ...S.queueText, color: DIR.right.color }}>✓ {c.for.text}</p>
+                  <p style={{ ...S.queueText, color: DIR.left.color }}>✗ {c.against.text}</p>
+                  <p style={{ ...S.queueText, opacity: 0.8 }}>{c.expert.author}: {c.expert.text}</p>
+                </details>
+                {sourceTag(tp)}
+                <div style={S.row}>
+                  <button style={{ ...S.btnSm, ...S.btnReject }} onClick={() => changeStatus(tp.id, "rejected")} disabled={busy}>✗ Reddet</button>
+                  <button style={{ ...S.btnSm, ...S.btnGhost }} onClick={() => editTopic(tp)} disabled={busy}>✎ Düzenle</button>
+                  <button style={{ ...S.btnSm, ...S.btnApprove }} onClick={() => changeStatus(tp.id, "live")} disabled={busy || !tp.region || !tp.i18n}
+                    title={!tp.i18n ? "Eski tek dilli kayıt: önce düzenleyip diğer dilleri doldurun" : undefined}>✓ Yayınla</button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       {/* Yayında */}
       <div style={S.adminSection}>
         <label style={S.label}>✓ Yayında olanlar ({live.length})</label>
-        {live.length === 0 && <p style={S.helperNote}>Henüz yayında konu yok.</p>}
-        {live.map(t => (
-          <div key={t.id} style={S.approvedItem}>
+        {live.length === 0 && <p style={S.helperNote}>Bu bölgede yayında konu yok.</p>}
+        {live.map(tp => (
+          <div key={tp.id} style={S.approvedItem}>
             <div style={{ flex: 1 }}>
-              <div style={{ ...S.approvedCat, color: catColor(t.category), background: catColor(t.category) + "22" }}>{t.category}</div>
-              <div style={S.approvedTitle}>{t.title}</div>
+              {metaRow(tp)}
+              <div style={S.approvedTitle}>{en(tp).title}</div>
             </div>
-            <button style={S.smallBtn} onClick={() => editTopic(t)} disabled={busy}>Düzenle</button>
-            <button style={S.removeBtn} onClick={() => changeStatus(t.id, "rejected")} disabled={busy}>Kaldır</button>
+            <button style={S.smallBtn} onClick={() => editTopic(tp)} disabled={busy}>Düzenle</button>
+            <button style={S.removeBtn} onClick={() => changeStatus(tp.id, "rejected")} disabled={busy}>Kaldır</button>
           </div>
         ))}
       </div>
@@ -207,14 +277,14 @@ export default function AdminPanel({ allTopics, reload, conn }) {
           <button style={{ ...S.label, background: "none", border: "none", padding: 0, cursor: "pointer" }} onClick={() => setShowRejected(v => !v)}>
             ✗ Reddedilenler / kaldırılanlar ({rejected.length}) {showRejected ? "▲" : "▼"}
           </button>
-          {showRejected && rejected.map(t => (
-            <div key={t.id} style={S.approvedItem}>
+          {showRejected && rejected.map(tp => (
+            <div key={tp.id} style={S.approvedItem}>
               <div style={{ flex: 1, opacity: 0.7 }}>
-                <div style={{ ...S.approvedCat, color: catColor(t.category), background: catColor(t.category) + "22" }}>{t.category}</div>
-                <div style={S.approvedTitle}>{t.title}</div>
+                {metaRow(tp)}
+                <div style={S.approvedTitle}>{en(tp).title}</div>
               </div>
-              <button style={S.smallBtn} onClick={() => changeStatus(t.id, "pending")} disabled={busy}>Kuyruğa al</button>
-              <button style={S.removeBtn} onClick={() => remove(t)} disabled={busy}>Sil</button>
+              <button style={S.smallBtn} onClick={() => changeStatus(tp.id, "pending")} disabled={busy}>Kuyruğa al</button>
+              <button style={S.removeBtn} onClick={() => remove(tp)} disabled={busy}>Sil</button>
             </div>
           ))}
         </div>

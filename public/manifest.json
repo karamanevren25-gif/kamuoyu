@@ -1,13 +1,13 @@
 {
   "name": "Reyy",
   "short_name": "Reyy",
-  "description": "Gündemdeki konulara dair iki tarafı da gör, oyunu kullan.",
+  "description": "The most divisive questions in the news. The strongest case for each side. Your vote.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#07111F",
   "theme_color": "#07111F",
-  "lang": "tr",
+  "lang": "en",
   "icons": [
     {
       "src": "/icon-192.png",

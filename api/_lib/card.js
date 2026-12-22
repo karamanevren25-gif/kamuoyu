@@ -5,10 +5,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { CATEGORIES, LANGS, CONTENT_FIELDS } from "../../shared/config.js";
 
-// Model, Vercel ortam değişkeniyle değiştirilebilir (ANTHROPIC_MODEL).
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
-
-const client = new Anthropic(); // ANTHROPIC_API_KEY ortam değişkenini okur
+// Model, ortam değişkeniyle değiştirilebilir (ANTHROPIC_MODEL).
+// İstemci ilk kullanımda oluşturulur: Cloudflare Workers'ta ortam değişkenleri
+// modül yüklenirken değil, istek sırasında kesin olarak hazırdır.
+let client;
+const getClient = () => (client ||= new Anthropic()); // ANTHROPIC_API_KEY ortam değişkenini okur
 
 const REGION_CONTEXT = {
   us: "United States (federal and state politics, US courts, US economy, US culture wars)",
@@ -88,8 +89,8 @@ ${skipRule}`;
  * @returns {Promise<{ skip: boolean, category: string, content: Record<string, Record<string,string>> }>}
  */
 export async function generateCard(topic, region, { allowSkip = false } = {}) {
-  const response = await client.messages.create({
-    model: MODEL,
+  const response = await getClient().messages.create({
+    model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
     max_tokens: 6000,
     messages: [{ role: "user", content: buildPrompt(topic, region, { allowSkip }) }],
     output_config: { format: { type: "json_schema", schema: CARD_SCHEMA } },

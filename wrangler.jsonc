@@ -1,0 +1,20 @@
+// Cloudflare Workers yapılandırması (ücretsiz plan; ticari kullanıma izin verir).
+// Yayın: npm run build && npx wrangler deploy
+// Gizli değerler panelden ya da "npx wrangler secret put AD" ile girilir, bu dosyaya yazılmaz.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "reyy",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/k/*", "/.well-known/*", "/gizlilik*", "/hakkinda*"]
+  },
+  "triggers": {
+    "crons": ["0 11 * * *", "10 11 * * *", "0 6 * * *", "10 6 * * *", "0 15 * * *"]
+  },
+  "observability": { "enabled": true }
+}

@@ -10,9 +10,7 @@ import { generateCard } from "./_lib/card.js";
 import { SUPABASE_URL } from "./_lib/supabase.js";
 import { REGIONS, cardToRow } from "../shared/config.js";
 
-const PER_REGION = Number(process.env.INGEST_PER_REGION) || 3; // bölge başına en fazla yeni konu
 const CONCURRENCY = 5;        // aynı anda en fazla kaç AI çağrısı (tek bölgede tüm adaylar tek turda)
-const AUTO_PUBLISH = process.env.INGEST_AUTO_PUBLISH !== "0";
 const TIME_BUDGET_MS = 45000; // Vercel'in 60 sn sınırına takılmamak için yeni iş başlatma süresi
 const DEDUPE_WINDOW = 2000;   // tekrar kontrolü için bakılan son kayıt sayısı
 
@@ -72,6 +70,8 @@ async function runPool(tasks, limit) {
 
 export default async function handler(req, res) {
   const startedAt = Date.now();
+  const PER_REGION = Number(process.env.INGEST_PER_REGION) || 3; // bölge başına en fazla yeni konu
+  const AUTO_PUBLISH = process.env.INGEST_AUTO_PUBLISH !== "0";
   // Güvenlik: sadece Vercel cron (Authorization header) veya doğru ?secret= ile çalışır
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = req.headers.authorization || "";

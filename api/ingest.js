@@ -54,6 +54,33 @@ export function parseItems(xml, limit) {
   return items;
 }
 
+const FEED_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (compatible; ReyyBot/1.0; +https://reyyapp.com)",
+  Accept: "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5",
+};
+
+/** Bölgenin ana akışını, olmazsa yedek akışlarını sırayla dener; ilk dolu sonucu döndürür. */
+async function fetchRegionItems(region, limit) {
+  const feeds = [
+    { url: process.env[`NEWS_RSS_${region.code.toUpperCase()}`] || region.feed, source: "" },
+    ...(region.fallbacks || []),
+  ];
+  const failures = [];
+  for (const feed of feeds) {
+    try {
+      const res = await fetch(feed.url, { headers: FEED_HEADERS, signal: AbortSignal.timeout(10000) });
+      if (!res.ok) { failures.push(`${new URL(feed.url).hostname} ${res.status}`); continue; }
+      const items = parseItems(await res.text(), limit);
+      if (!items.length) { failures.push(`${new URL(feed.url).hostname} boş`); continue; }
+      for (const it of items) if (!it.sourceName && feed.source) it.sourceName = feed.source;
+      return items;
+    } catch (e) {
+      failures.push(`${new URL(feed.url).hostname} ${e.message}`);
+    }
+  }
+  throw new Error("RSS: " + failures.join("; "));
+}
+
 /** Basit eşzamanlılık sınırlayıcı */
 async function runPool(tasks, limit) {
   const results = [];
@@ -111,10 +138,7 @@ export default async function handler(req, res) {
     await Promise.all(regions.map(async (region) => {
       report[region.code] = { added: 0, skipped: 0, errors: 0, titles: [] };
       try {
-        const feedUrl = process.env[`NEWS_RSS_${region.code.toUpperCase()}`] || region.feed;
-        const feedRes = await fetch(feedUrl, { headers: { "User-Agent": "ReyyBot/1.0" } });
-        if (!feedRes.ok) throw new Error(`RSS ${feedRes.status}`);
-        const items = parseItems(await feedRes.text(), PER_REGION * 5);
+        const items = await fetchRegionItems(region, PER_REGION * 5);
         // Her bölgeden PER_REGION'ın biraz fazlası aday: bir kısmı "skip" dönebilir
         const fresh = items.filter((it) => it.link && !seen.has(it.link)).slice(0, PER_REGION + 2);
         report[region.code].skipped += items.length - fresh.length;

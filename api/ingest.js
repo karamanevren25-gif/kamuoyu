@@ -162,11 +162,15 @@ export default async function handler(req, res) {
       const r = report[region];
       if (r.added >= PER_REGION) return;
       if (Date.now() - startedAt > TIME_BUDGET_MS) { r.deferred = (r.deferred || 0) + 1; return; }
+      let reserved = false;
       try {
         const card = await generateCard(item.title, region, { allowSkip: true });
         seen.add(item.link);
         if (card.skip) { r.skipped++; return; }
-        if (r.added >= PER_REGION) return;
+        // Aynı anda biten iki çağrı sınırı aşmasın diye yeri önceden ayır
+        if (r.added + (r.inflight || 0) >= PER_REGION) return;
+        r.inflight = (r.inflight || 0) + 1;
+        reserved = true;
 
         const row = cardToRow({
           category: card.category, region, i18n: card.content,
@@ -195,6 +199,8 @@ export default async function handler(req, res) {
       } catch (e) {
         r.errors++;
         r.aiError = e.message;
+      } finally {
+        if (reserved) r.inflight--;
       }
     });
     await runPool(tasks, CONCURRENCY);

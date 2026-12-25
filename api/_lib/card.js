@@ -42,6 +42,11 @@ const CARD_SCHEMA = {
   additionalProperties: false,
 };
 
+// Bölgeye özel üslup. ABD okuru uzun metni sevmez: kısa, net cümleler.
+const REGION_STYLE = {
+  us: `US READERS SKIM. In every language version: short, plain sentences (aim for under 12 words each). One idea per sentence. Everyday words, no jargon, no long clauses. Cut every word that does not add punch.`,
+};
+
 function buildPrompt(topic, region, { allowSkip }) {
   const langList = LANGS.map((l) => `${l.code} (${l.name})`).join(", ");
   const skipRule = allowSkip
@@ -77,7 +82,7 @@ FIELDS (for every language):
 
 LANGUAGES: write the card natively in each of: ${langList}. Each version must read as if written by a native journalist for that audience — not a literal translation. Keep the meaning, the punch and the balance identical across languages. Use the local conventions for names of institutions where they exist.
 
-category: the single best fit from the list.
+${REGION_STYLE[region] ? REGION_STYLE[region] + "\n\n" : ""}category: the single best fit from the list.
 
 ${skipRule}`;
 }
@@ -89,15 +94,24 @@ ${skipRule}`;
  * @returns {Promise<{ skip: boolean, category: string, content: Record<string, Record<string,string>> }>}
  */
 export async function generateCard(topic, region, { allowSkip = false } = {}) {
-  const response = await getClient().messages.create({
-    model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
-    max_tokens: 6000,
+  // Model ve düşünme düzeyi ortam değişkenleriyle değiştirilebilir (ANTHROPIC_MODEL, ANTHROPIC_EFFORT).
+  // Sonnet 5.6, Sonnet 4.6'dan hem daha yeni hem daha ucuz; bu iş için "low" düzey yeterli.
+  const response = await getClient().beta.messages.create({
+    model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-6",
+    max_tokens: 16000,
     messages: [{ role: "user", content: buildPrompt(topic, region, { allowSkip }) }],
-    output_config: { format: { type: "json_schema", schema: CARD_SCHEMA } },
+    output_config: {
+      effort: process.env.ANTHROPIC_EFFORT || "low",
+      format: { type: "json_schema", schema: CARD_SCHEMA },
+    },
+    // Güvenlik filtresi bir başlığı reddederse istek aynı çağrıda uygun bir yedek modelle tekrar denenir.
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
   });
 
   if (response.stop_reason === "refusal") throw new Error("AI declined this topic");
   if (response.stop_reason === "max_tokens") throw new Error("AI response was cut off");
+  if (response.stop_reason === "schema_enforcement_failed") throw new Error("AI output did not match the card format");
   const textBlock = response.content.find((b) => b.type === "text");
   if (!textBlock) throw new Error("AI returned an empty response");
   return JSON.parse(textBlock.text);

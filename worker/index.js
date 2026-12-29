@@ -61,6 +61,14 @@ export default {
     }
     if (REDIRECTS[path]) return Response.redirect(new URL(REDIRECTS[path], url).toString(), 301);
 
+    // AdSense site doğrulaması: yayıncı kimliği Cloudflare'de ADSENSE_PUB_ID gizli değişkeninde (ca-pub-… ya da pub-…)
+    if (path === "/ads.txt") {
+      const id = String(env.ADSENSE_PUB_ID || "").trim().replace(/^ca-/, "");
+      if (!/^pub-\d{10,20}$/.test(id)) return new Response("Not found", { status: 404 });
+      return new Response(`google.com, ${id}, DIRECT, f08c47fec0942fa0\n`, {
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" },
+      });
+    }
     if (path === "/.well-known/assetlinks.json") {
       const r = await env.ASSETS.fetch(new URL("/assetlinks-android.json", url));
       return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } });

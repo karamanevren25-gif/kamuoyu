@@ -1,81 +1,84 @@
-// Konuya özel paylaşım sayfası: reyyapp.com/k/<id>?l=<dil>
-// WhatsApp, X, Telegram gibi uygulamalar link önizlemesi için bu sayfadaki
-// Open Graph etiketlerini okur; gerçek ziyaretçi ise hemen uygulamaya yönlendirilir.
+// Konu sayfası: reyyapp.com/k/<id>?l=<dil>
+// Google'ın okuyup dizine ekleyebileceği tam içerikli bir sayfa (soru, iki tarafın argümanı, uzman görüşü).
+// Link önizlemeleri (WhatsApp, X, Telegram) Open Graph etiketlerini okur.
+// Uygulamanın içinden açılırsa doğrudan oylama ekranına geçilir.
 
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./_lib/supabase.js";
-import { LANG_CODES, DEFAULT_LANG } from "../shared/config.js";
+import { regionName, categoryName } from "../src/lib/i18n.js";
+import { LANGS, REGIONS } from "../shared/config.js";
+import { P, SITE, esc, pickLang, sbGet, voteTotal, content, topicUrl, appUrl, layout, topicListItem } from "./_lib/pages.js";
 
-const SITE = "https://reyyapp.com";
-
-const TAGLINE = {
-  en: "See the strongest case for each side, then cast your vote.",
-  fr: "Découvre le meilleur argument de chaque camp, puis vote.",
-  de: "Sieh dir das stärkste Argument jeder Seite an – und stimm ab.",
-  es: "Mira el mejor argumento de cada lado y vota.",
-};
-
-const esc = (s) =>
-  String(s || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+const FIELDS = "id,title,summary,for_text,against_text,expert_role,expert_text,category,region,i18n,source_url,source_name,created_at";
 
 export default async function handler(req, res) {
   const raw = String((req.query && req.query.id) || "");
-  // id sayı veya uuid olabilir; yalnızca güvenli karakterlere izin ver
   const id = /^[A-Za-z0-9-]{1,64}$/.test(raw) ? raw : "";
-  const reqLang = String((req.query && req.query.l) || "");
-  const lang = LANG_CODES.includes(reqLang) ? reqLang : DEFAULT_LANG;
+  const lang = pickLang(String((req.query && req.query.l) || ""));
+  const t = P[lang];
 
   let topic = null;
   if (id) {
-    try {
-      const r = await fetch(
-        `${SUPABASE_URL}/rest/v1/topics?id=eq.${encodeURIComponent(id)}&status=eq.live&select=id,title,summary,region,i18n`,
-        { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}` } }
-      );
-      if (r.ok) topic = (await r.json())[0] || null;
-    } catch (e) { /* önizlemesiz devam */ }
+    try { topic = (await sbGet(`topics?id=eq.${encodeURIComponent(id)}&status=eq.live&select=${FIELDS}`))[0] || null; }
+    catch (e) { /* aşağıda 404 */ }
   }
 
-  const c = topic ? ((topic.i18n && (topic.i18n[lang] || topic.i18n[DEFAULT_LANG])) || { title: topic.title, summary: topic.summary }) : null;
-  const params = new URLSearchParams();
-  if (topic) {
-    params.set("k", String(topic.id));
-    params.set("l", lang);
-    if (topic.region) params.set("r", topic.region);
+  if (!topic) {
+    const html = layout({
+      lang, title: "Reyy", desc: t.tagline, canonical: `${SITE}/topics?l=${lang}`,
+      body: `<h1>${esc(t.tagline)}</h1><a class="cta" href="/topics?l=${lang}">${esc(t.all)}</a>`,
+    });
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("X-Robots-Tag", "noindex");
+    return res.status(404).send(html);
   }
-  const target = topic ? `/?${params.toString()}` : "/";
-  const title = c ? `${c.title} — Reyy` : "Reyy";
-  const desc = c ? `${c.summary || ""} ${TAGLINE[lang]}`.trim() : TAGLINE[lang];
 
-  const html = `<!doctype html>
-<html lang="${lang}">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${esc(title)}</title>
-<meta name="description" content="${esc(desc)}" />
-<meta property="og:type" content="article" />
-<meta property="og:site_name" content="Reyy" />
-<meta property="og:title" content="${esc(c ? c.title : "Reyy")}" />
-<meta property="og:description" content="${esc(desc)}" />
-<meta property="og:url" content="${SITE}/k/${esc(id)}?l=${lang}" />
-<meta property="og:image" content="${SITE}/icon-512.png" />
-<meta property="og:locale" content="${lang}" />
-<meta name="twitter:card" content="summary" />
-<meta http-equiv="refresh" content="0; url=${esc(target)}" />
-<link rel="canonical" href="${SITE}${esc(target)}" />
-</head>
-<body style="background:#07111F;color:#F0EDE8;font-family:system-ui,sans-serif;text-align:center;padding:60px 20px">
-<p><a style="color:#6EB5D8" href="${esc(target)}">Reyy →</a></p>
-<script>location.replace(${JSON.stringify(target)});</script>
-</body>
-</html>`;
+  const [total, related] = await Promise.all([
+    voteTotal(topic.id),
+    sbGet(`topics?status=eq.live&region=eq.${encodeURIComponent(topic.region || "us")}&id=neq.${topic.id}&order=created_at.desc&limit=6&select=id,title,category,region,i18n`).catch(() => []),
+  ]);
+
+  const c = content(topic, lang);
+  const canonical = topicUrl(topic.id, lang);
+  const alternates = [
+    ...LANGS.filter((l) => !topic.i18n || topic.i18n[l.code]).map((l) => ({ lang: l.code, href: topicUrl(topic.id, l.code) })),
+    { lang: "x-default", href: topicUrl(topic.id, "en") },
+  ];
+  const regionInfo = REGIONS.find((r) => r.code === topic.region);
+  const meta = [regionInfo ? `${regionInfo.flag} ${regionName(lang, topic.region)}` : "", categoryName(lang, topic.category)].filter(Boolean).join(" · ");
+  const target = appUrl(topic, lang);
+  const countLine = total == null ? "" : `<p class="count">${esc(total > 0 ? t.votes(total) : t.noVotes)}</p>`;
+
+  const body = `
+<div class="meta">${esc(meta)}</div>
+<h1>${esc(c.title)}</h1>
+<p class="summary">${esc(c.summary)}</p>
+<a class="cta" href="${esc(target)}">${esc(t.vote)} →</a>
+<p class="cta-sub">${esc(t.voteSub)}</p>
+${countLine}
+<section class="side for"><h2>✓ ${esc(t.caseFor)}</h2><p>${esc(c.forArgument)}</p></section>
+<section class="side against"><h2>✗ ${esc(t.caseAgainst)}</h2><p>${esc(c.againstArgument)}</p></section>
+${c.expertOpinion ? `<section class="side expert"><h2>${esc(t.expert)}</h2>${c.expertRole ? `<p class="role">${esc(c.expertRole)}</p>` : ""}<p>${esc(c.expertOpinion)}</p></section>` : ""}
+${topic.source_url ? `<p class="src">${esc(t.source)}: <a href="${esc(topic.source_url)}" rel="nofollow noopener" target="_blank">${esc(topic.source_name || new URL(topic.source_url).hostname.replace(/^www\./, ""))} ↗</a></p>` : ""}
+<a class="cta" href="${esc(target)}">${esc(t.vote)} →</a>
+${related.length ? `<h3>${esc(t.more)}</h3><ul class="list">${related.map((r) => topicListItem(r, lang)).join("")}</ul>` : ""}`;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "DiscussionForumPosting",
+    headline: c.title,
+    text: c.summary,
+    url: canonical,
+    inLanguage: lang,
+    datePublished: topic.created_at,
+    author: { "@type": "Organization", name: "Reyy", url: SITE },
+    ...(total ? { interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/VoteAction", userInteractionCount: total } } : {}),
+  };
+
+  const html = layout({
+    lang, title: `${c.title} — Reyy`, desc: c.summary || t.tagline, canonical, alternates,
+    ogType: "article", jsonLd, body, inAppRedirect: target,
+  });
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600");
-  res.status(topic ? 200 : 404).send(html);
+  res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=3600");
+  res.status(200).send(html);
 }

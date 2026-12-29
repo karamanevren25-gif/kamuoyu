@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { makeShareImage } from "../lib/shareImage.js";
 import { castVote, getVotedTopics, getMyVotes, getVoterId, DIR_TO_VOTE } from "../lib/api.js";
 import { CATEGORIES, catColor, sourceDomain, DIR, THRESHOLD } from "../lib/constants.js";
 import { t, categoryName, regionName } from "../lib/i18n.js";
@@ -119,9 +120,9 @@ export default function SwipeDeck({ topics, loading, error, onRetry, focusId, la
   async function shareTopic() {
     const url = `${SITE}/k/${topic.id}?l=${lang}`;
     const counts = voted && voted.counts;
-    let text;
+    let text, tot = 0;
     if (counts) {
-      const tot = counts.for + counts.against + counts.neutral;
+      tot = counts.for + counts.against + counts.neutral;
       const pf = tot ? Math.round((counts.for / tot) * 100) : 0;
       const pa = tot ? Math.round((counts.against / tot) * 100) : 0;
       text = L("shareWithResult", { title: topic.title, pf, pa });
@@ -129,6 +130,31 @@ export default function SwipeDeck({ topics, loading, error, onRetry, focusId, la
       text = L("shareNoResult", { title: topic.title });
     }
     try {
+      // Sonuç varsa soruyu ve yüzdeleri gösteren bir görsel kartla paylaş (destekleyen cihazlarda)
+      if (counts && tot > 0 && navigator.share && navigator.canShare) {
+        const pct = (n) => Math.round((n / tot) * 100);
+        const myVote = DIR_TO_VOTE[voted.dir];
+        const blob = await makeShareImage({
+          title: topic.title,
+          category: categoryName(lang, normalizeCategory(topic.category)),
+          catColor: catColor(topic.category),
+          rows: [
+            { key: "for", dir: "right", n: counts.for },
+            { key: "against", dir: "left", n: counts.against },
+            { key: "neutral", dir: "down", n: counts.neutral },
+          ].map((r) => ({ label: `${DIR[r.dir].sign} ${dirLabel(r.dir).toUpperCase()}`, color: DIR[r.dir].color, pct: pct(r.n), mine: r.key === myVote })),
+          total: L("peopleVoted", { n: tot }),
+          cta: L("shareCta"),
+          youLabel: L("you"),
+        });
+        if (blob) {
+          const file = new File([blob], `reyy-${topic.id}.png`, { type: "image/png" });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: "Reyy", text: `${text} ${url}` });
+            return;
+          }
+        }
+      }
       if (navigator.share) {
         await navigator.share({ title: "Reyy", text, url });
       } else {

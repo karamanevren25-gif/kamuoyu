@@ -7,8 +7,10 @@ import generate from "../api/generate.js";
 import ingest from "../api/ingest.js";
 import report from "../api/report.js";
 import share from "../api/share.js";
+import topics from "../api/topics.js";
+import sitemap from "../api/sitemap.js";
 
-const ROUTES = { "/api/generate": generate, "/api/ingest": ingest, "/api/report": report, "/api/share": share };
+const ROUTES = { "/api/generate": generate, "/api/ingest": ingest, "/api/report": report, "/api/share": share, "/topics": topics, "/sitemap.xml": sitemap };
 
 const REDIRECTS = { "/gizlilik.html": "/privacy", "/gizlilik": "/privacy", "/hakkinda.html": "/about", "/hakkinda": "/about" };
 

@@ -143,7 +143,7 @@ export default function SwipeDeck({ topics, loading, error, onRetry, focusId, la
             { key: "against", dir: "left", n: counts.against },
             { key: "neutral", dir: "down", n: counts.neutral },
           ].map((r) => ({ label: `${DIR[r.dir].sign} ${dirLabel(r.dir).toUpperCase()}`, color: DIR[r.dir].color, pct: pct(r.n), mine: r.key === myVote })),
-          total: L("peopleVoted", { n: tot }),
+          total: L(tot === 1 ? "peopleVoted1" : "peopleVoted", { n: tot }),
           cta: L("shareCta"),
           youLabel: L("you"),
         });
@@ -361,7 +361,7 @@ export default function SwipeDeck({ topics, loading, error, onRetry, focusId, la
                 </div>
               );
             })}
-            <div style={S.voteTotal}>{counts ? L("peopleVoted", { n: total }) : L("resultsUnavailable")}</div>
+            <div style={S.voteTotal}>{counts ? L(total === 1 ? "peopleVoted1" : "peopleVoted", { n: total }) : L("resultsUnavailable")}</div>
             {counts && <div style={S.disclaimer}>{L("disclaimer")}</div>}
             {topic.source && (
               <a href={topic.source} target="_blank" rel="noreferrer" style={{ ...S.sourceLink, display: "block", textAlign: "center", marginTop: 12, marginBottom: 0 }}>
